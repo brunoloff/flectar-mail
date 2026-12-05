@@ -110,3 +110,12 @@ minimal: line tables only for workspace crates, none for dependencies, split
 into unpacked files. Backtraces still show file:line; for a full debugger
 session on one crate, override locally, e.g.
 `CARGO_PROFILE_DEV_DEBUG=2 cargo build`.
+
+`scripts/brunoloff-install-local.sh` (fork-local) builds a release binary and
+installs it with a desktop launcher under `~/.local`. It relaxes the release
+profile (no LTO, 16 codegen units) and runs cargo in a memory-capped systemd
+scope (`FLECTAR_BUILD_MEMORY_MAX`, default `12G` of RAM; beyond that it spills
+into swap), because upstream's release
+profile peaks near 15 GB and an OOM kill on this machine has taken down the
+desktop apps alongside the build. Run it again after pulling upstream;
+`--no-build` reinstalls the existing binary and `--uninstall` removes it all.
