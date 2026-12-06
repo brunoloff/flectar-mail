@@ -1173,10 +1173,11 @@ export component MailListPane inherits FocusScope {
                                         : root.compact ? 44px : 40px)
                                     : entry.show_row && (mail-row.reveal-ready || !MotionSettings.movement)
                                         ? root.message-row-height : 0px;
-                                border-radius: LayoutMetrics.small-radius;
+                                border-radius: root.dense ? 0px : LayoutMetrics.small-radius;
                                 clip: true;
                                 opacity: !entry.is_header && row-drag.dragging ? 0.55 : 1;
-                                background: entry.is_header ? root.surface : mail-data.checked ? root.accent-soft : mail-data.selected ? root.selected-row : root.surface;
+                                background: entry.is_header ? root.surface : mail-data.checked ? root.accent-soft : mail-data.selected ? root.selected-row
+                                    : mail-data.unread ? root.surface : AppTheme.read-row;
                                 border-width: !entry.is_header && entry.show_row && list-keyboard.focus-visible && root.keyboard-email-id == mail-data.id ? 2px : 0px;
                                 border-color: root.accent;
                                 animate opacity { duration: 120ms; }
@@ -1212,6 +1213,15 @@ export component MailListPane inherits FocusScope {
                                             root.select_email(mail-data.id);
                                         }
                                     }
+                                }
+
+                                // Dense rows run edge to edge, a hairline between each.
+                                Rectangle {
+                                    visible: root.dense && !entry.is_header && entry.show_row;
+                                    y: parent.height - 1px;
+                                    width: parent.width;
+                                    height: 1px;
+                                    background: root.border-subtle;
                                 }
 
                                 Timer {
@@ -1344,7 +1354,7 @@ export component MailListPane inherits FocusScope {
                                                 property <length> line-one-end: sender-indicators.width > 0px ? sender-indicators.x
                                                     : mail-data.message_count > 1 ? thread-count.x : sender-time.x;
                                                 property <length> dense-account-x: self.line-one-end - (root.account-count > 1 ? 54px : 0px);
-                                                property <length> dense-subject-x: min(190px, sender-time.x);
+                                                property <length> dense-subject-x: min(220px, sender-time.x);
                                                 // The subject keeps its own length, up to most of the
                                                 // line, and the preview follows it.
                                                 property <length> dense-subject-room: max(0px, self.dense-account-x - self.dense-subject-x - 2px);
@@ -1453,7 +1463,7 @@ export component MailListPane inherits FocusScope {
                                                 sender-title := Text {
                                                     // An unread dot follows the name, so a name too long
                                                     // for the line ends before the dot.
-                                                    property <length> room: root.dense ? min(170px, max(0px, parent.width - 190px))
+                                                    property <length> room: root.dense ? min(200px, max(0px, parent.width - 220px))
                                                         : root.inline-detail && account-label.text != ""
                                                             ? max(0px, account-label.x - 8px)
                                                         : mail-data.message_count > 1
@@ -1463,17 +1473,18 @@ export component MailListPane inherits FocusScope {
                                                             : max(0px, sender-time.x - 22px);
                                                     x: 0px;
                                                     y: 0px;
-                                                    width: mail-data.unread ? max(0px, self.room - 13px) : self.room;
+                                                    width: mail-data.unread && !root.dense ? max(0px, self.room - 13px) : self.room;
                                                     height: root.dense ? 44px : root.sender-line;
                                                     text: mail-data.sender;
                                                     color: root.heading;
                                                     font-size: root.dense ? TypeScale.body : TypeScale.body-large;
-                                                    font-weight: mail-data.unread ? 700 : 500;
+                                                    font-weight: mail-data.unread ? 700 : root.dense ? 400 : 500;
                                                     overflow: elide;
                                                     vertical-alignment: center;
                                                 }
+                                                // Dense rows mark unread mail by weight alone.
                                                 Rectangle {
-                                                    visible: mail-data.unread;
+                                                    visible: mail-data.unread && !root.dense;
                                                     x: min(sender-title.preferred-width, sender-title.width) + 6px;
                                                     y: root.dense ? 18px : 8px + (root.sender-line - 22px) / 2;
                                                     width: 7px;
@@ -1492,7 +1503,7 @@ export component MailListPane inherits FocusScope {
                                                     text: mail-data.subject == "" ? @tr("(No subject)") : mail-data.subject;
                                                     color: root.body-text;
                                                     font-size: TypeScale.body;
-                                                    font-weight: mail-data.unread ? 700 : 500;
+                                                    font-weight: mail-data.unread ? 700 : root.dense ? 400 : 500;
                                                     overflow: elide;
                                                     vertical-alignment: center;
                                                 }

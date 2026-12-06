@@ -247,6 +247,11 @@ export global AppTheme {
     out property <color> accent-pale: preset == "default" ? (dark ? #1c2a3a : #edf6ff)
         : themed-accent.mix(themed-surface, dark ? 0.11 : 0.07);
     out property <color> selected-row: root.fill-pressed;
+    // Read mail in the list, a shade off the surface that unread rows keep,
+    // so they stand out by more than their weight: in dark mode the page
+    // color, already below the surface; in light mode a step below the page
+    // color, which light palettes keep close to white.
+    out property <color> read-row: dark ? root.page-bg : root.page-bg.mix(root.title, 0.96);
     out property <color> avatar-bg: root.fill-pressed;
     out property <color> avatar-selected-bg: preset == "default" ? (dark ? #354860 : #d5e8ff)
         : themed-accent.mix(themed-surface, dark ? 0.28 : 0.18);
