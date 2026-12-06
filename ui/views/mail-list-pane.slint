@@ -1353,7 +1353,7 @@ export component MailListPane inherits FocusScope {
                                                 property <length> line-one-end: sender-indicators.width > 0px ? sender-indicators.x
                                                     : mail-data.message_count > 1 ? thread-count.x : sender-time.x;
                                                 property <length> dense-account-x: self.line-one-end - (root.account-count > 1 ? 54px : 0px);
-                                                property <length> dense-subject-x: min(190px, sender-time.x);
+                                                property <length> dense-subject-x: min(220px, sender-time.x);
                                                 // The subject keeps its own length, up to most of the
                                                 // line, and the preview follows it.
                                                 property <length> dense-subject-room: max(0px, self.dense-account-x - self.dense-subject-x - 2px);
@@ -1462,7 +1462,7 @@ export component MailListPane inherits FocusScope {
                                                 sender-title := Text {
                                                     // An unread dot follows the name, so a name too long
                                                     // for the line ends before the dot.
-                                                    property <length> room: root.dense ? min(170px, max(0px, parent.width - 190px))
+                                                    property <length> room: root.dense ? min(200px, max(0px, parent.width - 220px))
                                                         : root.inline-detail && account-label.text != ""
                                                             ? max(0px, account-label.x - 8px)
                                                         : mail-data.message_count > 1
@@ -1472,7 +1472,7 @@ export component MailListPane inherits FocusScope {
                                                             : max(0px, sender-time.x - 22px);
                                                     x: 0px;
                                                     y: 0px;
-                                                    width: mail-data.unread ? max(0px, self.room - 13px) : self.room;
+                                                    width: mail-data.unread && !root.dense ? max(0px, self.room - 13px) : self.room;
                                                     height: root.dense ? 44px : root.sender-line;
                                                     text: mail-data.sender;
                                                     color: root.heading;
@@ -1481,8 +1481,9 @@ export component MailListPane inherits FocusScope {
                                                     overflow: elide;
                                                     vertical-alignment: center;
                                                 }
+                                                // Dense rows mark unread mail by weight alone.
                                                 Rectangle {
-                                                    visible: mail-data.unread;
+                                                    visible: mail-data.unread && !root.dense;
                                                     x: min(sender-title.preferred-width, sender-title.width) + 6px;
                                                     y: root.dense ? 18px : 8px + (root.sender-line - 22px) / 2;
                                                     width: 7px;
