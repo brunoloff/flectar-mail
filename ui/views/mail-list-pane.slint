@@ -1174,10 +1174,10 @@ export component MailListPane inherits FocusScope {
                                 border-radius: LayoutMetrics.small-radius;
                                 clip: true;
                                 opacity: !entry.is_header && row-drag.dragging ? 0.55 : 1;
-                                // Read mail sits on the page color, a shade off the surface, so
-                                // unread rows stand out by more than their weight.
+                                // Read mail sits a step below the page color, a clear shade off
+                                // the surface, so unread rows stand out by more than their weight.
                                 background: entry.is_header ? root.surface : mail-data.checked ? root.accent-soft : mail-data.selected ? root.selected-row
-                                    : mail-data.unread ? root.surface : AppTheme.page-bg;
+                                    : mail-data.unread ? root.surface : AppTheme.page-bg.mix(AppTheme.title, 0.96);
                                 border-width: !entry.is_header && entry.show_row && list-keyboard.focus-visible && root.keyboard-email-id == mail-data.id ? 2px : 0px;
                                 border-color: root.accent;
                                 animate opacity { duration: 120ms; }
