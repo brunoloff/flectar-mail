@@ -43,6 +43,7 @@ mod default_email_app;
 mod document_preview;
 pub mod documents;
 mod email_document;
+mod event_reminder_choice;
 pub mod favicon;
 mod files_controller;
 #[cfg(all(linux_desktop, feature = "flatpak"))]
@@ -80,8 +81,8 @@ mod notifications;
 /// What Android asks of the app without its window.
 #[cfg(background_engine)]
 pub use notifications::engine::{
-    EngineServices, check_for_mail, respond_in_background, stop_check, window_ended,
-    window_starting,
+    EngineServices, check_for_mail, join_meeting, remind, respond_in_background, stop_check,
+    window_ended, window_starting,
 };
 pub use notifications::{
     Act, Alert, AlertId, Availability, Badge, Controls, EventRoute, Failure, FixedWords,
@@ -6954,6 +6955,7 @@ pub fn run(platform: PlatformContext) -> Result<(), Box<dyn std::error::Error>> 
     server_search::install(&app, &state, &runtime);
     mail_rules::install(&app, &state, &runtime, platform.external_urls.clone());
     invitation::install(&app, &state, &calendar_state, &runtime);
+    event_reminder_choice::install(&app, &state, &runtime);
     #[cfg(target_os = "macos")]
     mailto_links::receive_from_macos(&app);
     notifications::ui::attach(

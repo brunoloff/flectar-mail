@@ -32,7 +32,7 @@ export { MailRules, RuleActionRow, RuleConditionRow, RuleRow } from "rules.slint
 import { MailRules } from "rules.slint";
 export { Invitation } from "invitation.slint";
 export { InvitationSettings } from "invitation-settings.slint";
-export { EventReminders } from "event-reminders.slint";
+export { EventReminderChoice, EventReminders } from "event-reminders.slint";
 import { AppIcon, AppIconVariant } from "app-icon.slint";
 import { AgentAccess } from "agent-access.slint";
 import { WindowChrome, WindowControls, WindowDragArea } from "window-chrome.slint";
@@ -169,6 +169,8 @@ export global I18n {
     pure callback notification-dismiss() -> string;
     pure callback reminder-today() -> string;
     pure callback reminder-tomorrow() -> string;
+    pure callback notification-reminder-channel() -> string;
+    pure callback notification-quiet-reminder-channel() -> string;
     // The line a desktop shows for the app while it runs with its window
     // closed (GNOME's Background Apps).
     pure callback background-status() -> string;
@@ -321,6 +323,9 @@ export global I18n {
     notification-dismiss() => { return @tr("a reminder's button that takes it away" => "Dismiss"); }
     reminder-today() => { return @tr("Today"); }
     reminder-tomorrow() => { return @tr("Tomorrow"); }
+    // Android's notification channels for reminders, with and without sound.
+    notification-reminder-channel() => { return @tr("Event reminders"); }
+    notification-quiet-reminder-channel() => { return @tr("Event reminders without sound"); }
     background-status() => { return @tr("Checking for new mail"); }
     last-contacted(date) => { return @tr("Last contacted {}", date); }
     loading-local-data() => { return @tr("Loading local data…"); }
@@ -696,6 +701,8 @@ export global I18n {
         if (key == "Event deleted.") { return @tr("Event deleted."); }
         if (key == "Removed from your calendar.") { return @tr("Removed from your calendar."); }
         if (key == "Could not answer: {}") { return @tr("Could not answer: {}", argument); }
+        if (key == "Could not load the event's reminders: {}") { return @tr("Could not load the event's reminders: {}", argument); }
+        if (key == "Could not change the event's reminders: {}") { return @tr("Could not change the event's reminders: {}", argument); }
         if (key == "Could not remove the event: {}") { return @tr("Could not remove the event: {}", argument); }
         if (key == "Could not add the event: {}") { return @tr("Could not add the event: {}", argument); }
         if (key == "Calendar invitations preference saved.") { return @tr("Calendar invitations preference saved."); }
@@ -823,6 +830,9 @@ export global I18n {
         if (key == "Send cancelled. The message is a draft again.") { return @tr("Send cancelled. The message is a draft again."); }
         if (key == "Send cancelled here, but another of your devices may still send it.") { return @tr("Send cancelled here, but another of your devices may still send it."); }
         if (key == "This message is no longer scheduled.") { return @tr("This message is no longer scheduled."); }
+        if (key == "A scheduled message stays where it is until it's sent. Cancel send to move it.") { return @tr("A scheduled message stays where it is until it's sent. Cancel send to move it."); }
+        if (key == "A message that is being sent can't be moved.") { return @tr("A message that is being sent can't be moved."); }
+        if (key == "A message that is being sent can't be deleted.") { return @tr("A message that is being sent can't be deleted."); }
         if (key == "Choose a reminder after the time the message goes out.") { return @tr("Choose a reminder after the time the message goes out."); }
         if (key == "Reminds you {} if nobody replies") { return @tr("Reminds you {} if nobody replies", argument); }
         if (key == "Could not set the reminder: {}") { return @tr("Could not set the reminder: {}", argument); }
@@ -1182,6 +1192,14 @@ export component AppWindow inherits Window {
     callback empty_trash(int);
     // Mark everything a mailbox lists as read, by its scope key (#234).
     callback mark_all_read(string);
+    // Trash asks first when it would cancel scheduled sends. The question
+    // names what moves ("message", "conversation" or "several") and counts
+    // the sends.
+    in-out property <bool> send-trash-open: false;
+    in property <string> send-trash-kind: "message";
+    in property <int> send-trash-count: 1;
+    callback send_trash_confirmed();
+    callback send_trash_cancelled();
     callback set_email_checked(int, bool);
     callback set_all_emails_checked(bool);
     callback toggle_mail_label(int, bool);
@@ -1781,6 +1799,7 @@ export component AppWindow inherits Window {
         || BlockSender.stage != ""
         || ContactImport.stage != ""
         || root.trash-delete-open
+        || root.send-trash-open
         || root.mark-all-read-open
         || MailRules.run-open
         || AutoReplies.question-open
@@ -1960,6 +1979,7 @@ export component AppWindow inherits Window {
         }
         if root.folder-dialog-open { return "folder-dialog"; }
         if root.trash-delete-open { return "trash-delete"; }
+        if root.send-trash-open { return "send-trash"; }
         if !root.compact-layout && !navigating { return ""; }
         if TabsUi.overview-open { return "tab-overview"; }
         if root.compact-layout && ComposerUi.open { return "composer"; }
@@ -1997,6 +2017,9 @@ export component AppWindow inherits Window {
             root.folder-dialog-open = false;
         } else if step == "trash-delete" {
             root.trash-delete-open = false;
+        } else if step == "send-trash" {
+            root.send-trash-open = false;
+            root.send_trash_cancelled();
         } else if step == "tab-overview" {
             TabsUi.overview-open = false;
         } else if step == "composer" {
@@ -3010,6 +3033,32 @@ export component AppWindow inherits Window {
             else if root.trash-delete-kind == "row" { root.message_action_for_email(root.trash-delete-id, "delete_permanently"); }
             else { root.message_action("delete_permanently"); }
         }
+    }
+
+    if root.send-trash-open : ConfirmationDialog {
+        x: root.content-x;
+        y: root.content-y;
+        width: root.content-width;
+        height: root.content-height;
+        z: 16000;
+        open <=> root.send-trash-open;
+        title: @tr("Move to Trash?");
+        subject: "";
+        description: root.send-trash-kind == "message"
+            ? @tr("This message is scheduled to send. Moving it to Trash cancels the send.")
+            : root.send-trash-kind == "conversation"
+                ? @tr("This conversation has a scheduled message. Moving it to Trash cancels the send." | "This conversation has {n} scheduled messages. Moving it to Trash cancels their sends." % root.send-trash-count)
+                : @tr("The selected mail has a scheduled message. Moving it to Trash cancels the send." | "The selected mail has {n} scheduled messages. Moving it to Trash cancels their sends." % root.send-trash-count);
+        detail: @tr("Undo brings the mail back, but the send stays cancelled." | "Undo brings the mail back, but the sends stay cancelled." % root.send-trash-count);
+        confirm-label: @tr("Move to Trash");
+        icon: @image-url("icons/lucide/outline/trash.svg");
+        surface: root.surface;
+        dialog-border-color: root.border;
+        title-color: root.title-color;
+        body-color: root.body-text;
+        muted-color: root.muted-text;
+        confirmed => { root.send_trash_confirmed(); }
+        cancelled => { root.send_trash_cancelled(); }
     }
 
     if root.mark-all-read-open : ConfirmationDialog {

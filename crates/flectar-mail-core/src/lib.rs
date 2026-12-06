@@ -272,7 +272,8 @@ pub use crate::db::repo::notifications::{
 };
 pub use crate::db::snapshot::DatabaseSnapshotManifest;
 pub use crate::event_reminders::{
-    EventReminder, MAX_DEFAULT_REMINDERS, ReminderOutcome, ShownReminder,
+    EventReminder, MAX_DEFAULT_REMINDERS, ReminderAhead, ReminderChoice, ReminderOutcome,
+    ShownReminder,
 };
 pub use crate::network::{AccountNetwork, NetworkCheck, NetworkSettings, ProxyPassword};
 
@@ -1332,7 +1333,6 @@ impl Core {
                     Err(error) => tracing::error!("finding local mail for startup: {error}"),
                 }
                 events::sync_diagnostic("startup_workers", None, "ready");
-                core.accounts_started.send_replace(true);
                 // Calendar sync tasks for accounts with a syncing calendar
                 // connection, once older CalDAV passwords have moved to theirs.
                 if core.paths.calendar_db_file().exists() {
@@ -1347,6 +1347,8 @@ impl Core {
                         }
                     }
                 }
+                // Only now: a check in the background syncs the calendars too.
+                core.accounts_started.send_replace(true);
                 if let Ok(card_accounts) = core
                     .db
                     .read(|conn| repo::carddav::enabled_configs(conn))
@@ -3043,8 +3045,8 @@ impl Core {
     }
 
     /// Start the account workers now, without waiting for a window to report
-    /// ready, and return once they run: for a check in the background, where
-    /// no window shows.
+    /// ready, and return once they run, the calendars' included: for a check
+    /// in the background, where no window shows.
     pub async fn start_accounts_now(&self) {
         self.notify_ui_ready();
         let _ = self
@@ -6152,6 +6154,42 @@ impl Core {
             }
         };
         let thread_ids = scopes.iter().map(|(id, _)| *id).collect::<Vec<_>>();
+        // Mail that waits to be sent stays where it is as the rest moves, and
+        // its send files it. Nor is it deleted for good, as its send needs
+        // it. A move or deletion of nothing else is refused before anything
+        // changes, with what to do. A send on its way out cannot be
+        // cancelled, so it is not told to.
+        let waiting = if args.kind.keeps_waiting_mail_out() {
+            self.db
+                .read(|conn| repo::actions::threads_with_waiting_sends(conn))
+                .await?
+        } else {
+            Default::default()
+        };
+        if scopes
+            .iter()
+            .any(|(thread_id, _)| waiting.contains(thread_id))
+        {
+            let kind = args.kind;
+            let params = args.params.clone();
+            let scopes = scopes.clone();
+            let kept = self
+                .db
+                .write(move |conn| kept_in(conn, &waiting, kind, &scopes, params.as_ref()))
+                .await?;
+            if let Some(kept) = kept.filter(|kept| !kept.moves_other_mail) {
+                let deletes = kind == ActionKind::DeletePermanently;
+                return Err(CoreError::Other(
+                    match (kept.scheduled.is_empty(), deletes) {
+                        (true, false) => "a message cannot move while it is being sent",
+                        (false, false) => "a scheduled message cannot move. Cancel send first",
+                        (true, true) => "a message cannot be deleted while it is being sent",
+                        (false, true) => "a scheduled message cannot be deleted. Cancel send first",
+                    }
+                    .into(),
+                ));
+            }
+        }
         for (thread_id, messages) in scopes {
             let kind = args.kind;
             let params = args.params.clone();
@@ -6187,6 +6225,39 @@ impl Core {
                 .await;
         }
         Ok(ActionResult { action_ids })
+    }
+
+    /// What each move or permanent deletion would keep back, before
+    /// anything changes: the drafts of its mail that wait to be sent, which
+    /// stay where they are (see [`ActionKind::keeps_waiting_mail_out`]).
+    /// `None` where it keeps nothing back.
+    pub async fn kept_for_sending(
+        &self,
+        moves: Vec<(ActionKind, ActionTarget, Option<ActionParams>)>,
+    ) -> Result<Vec<Option<KeptForSending>>> {
+        let waiting = self
+            .db
+            .read(|conn| repo::actions::threads_with_waiting_sends(conn))
+            .await?;
+        if waiting.is_empty() {
+            return Ok(vec![None; moves.len()]);
+        }
+        self.db
+            .write(move |conn| {
+                let mut kept = vec![None; moves.len()];
+                for ((kind, target, params), kept) in moves.iter().zip(&mut kept) {
+                    let scopes: Vec<(i64, Option<Vec<i64>>)> = match target {
+                        ActionTarget::Threads(ids) => ids.iter().map(|id| (*id, None)).collect(),
+                        ActionTarget::Messages(ids) => messages_by_thread(conn, ids)?
+                            .into_iter()
+                            .map(|(thread_id, messages)| (thread_id, Some(messages)))
+                            .collect(),
+                    };
+                    *kept = kept_in(conn, &waiting, *kind, &scopes, params.as_ref())?;
+                }
+                Ok(kept)
+            })
+            .await
     }
 
     /// Invitations follow their mail in and out of Spam. Mail moved there
@@ -6280,7 +6351,9 @@ impl Core {
 
     /// Queue a provider-side purge of Trash for one account or all accounts.
     /// The provider enumerates the whole mailbox, including mail outside the
-    /// local history window and messages not loaded in the UI.
+    /// local history window and messages not loaded in the UI. So it can't
+    /// leave a draft that waits to be sent, whose send needs it, and is
+    /// refused while Trash holds one (see [`Core::waiting_in_trash`]).
     pub async fn empty_trash(&self, account_id: Option<i64>) -> Result<ActionResult> {
         let queued = self
             .db
@@ -6299,6 +6372,18 @@ impl Core {
                 if folders.is_empty() {
                     return Err(CoreError::NotFound(
                         "Trash folder is not available yet".into(),
+                    ));
+                }
+                let waiting = repo::actions::waiting_sends_in_trash(&tx, account_id)?;
+                if !waiting.is_empty() {
+                    let (_, sending) = repo::actions::split_waiting_sends(&tx, &waiting)?;
+                    return Err(CoreError::Other(
+                        if sending.is_empty() {
+                            "a scheduled message cannot be deleted. Cancel send first"
+                        } else {
+                            "a message cannot be deleted while it is being sent"
+                        }
+                        .into(),
                     ));
                 }
                 let mut queued = Vec::new();
@@ -6333,6 +6418,30 @@ impl Core {
         Ok(ActionResult {
             action_ids: queued.into_iter().map(|(id, _)| id).collect(),
         })
+    }
+
+    /// The drafts in Trash, of one account or of every account, that wait to
+    /// be sent, which keep [`Core::empty_trash`] from going: it deletes all
+    /// Trash holds, so it keeps nothing back, and `moves_other_mail` is
+    /// false. `None` where none wait.
+    pub async fn waiting_in_trash(
+        &self,
+        account_id: Option<i64>,
+    ) -> Result<Option<KeptForSending>> {
+        self.db
+            .read(move |conn| {
+                let waiting = repo::actions::waiting_sends_in_trash(conn, account_id)?;
+                if waiting.is_empty() {
+                    return Ok(None);
+                }
+                let (scheduled, sending) = repo::actions::split_waiting_sends(conn, &waiting)?;
+                Ok(Some(KeptForSending {
+                    scheduled,
+                    sending,
+                    moves_other_mail: false,
+                }))
+            })
+            .await
     }
 
     pub async fn undo_last(&self) -> Result<bool> {
@@ -7082,6 +7191,14 @@ impl Core {
             .db
             .write(move |conn| {
                 let tx = conn.transaction()?;
+                // An agent changes only its own draft, unchanged and not in
+                // Trash or Spam. The check is part of the save transaction.
+                if agent.is_some()
+                    && let Some(id) = in_place
+                    && !repo::agent_drafts::unchanged(&tx, id)?
+                {
+                    return Err(CoreError::NotFound("draft".into()));
+                }
 
                 let mail_protocol: MailProtocol = tx.query_row(
                     "SELECT mail_protocol FROM accounts WHERE id = ?1",
@@ -7143,10 +7260,8 @@ impl Core {
                         let updated = tx.execute(
                             "UPDATE messages SET subject = ?2, to_json = ?3, cc_json = ?4,
                                     bcc_json = ?5, date = ?6, from_name = ?7, from_addr = ?8,
-                                    receipt_to = ?11, importance = ?12
-                              WHERE id = ?1 AND account_id = ?9 AND is_draft = 1
-                                AND (?10 IS NULL OR date = (SELECT saved_at FROM agent_drafts
-                                                            WHERE draft_id = ?1))",
+                                    receipt_to = ?10, importance = ?11
+                              WHERE id = ?1 AND account_id = ?9 AND is_draft = 1",
                             rusqlite::params![
                                 id,
                                 args.subject,
@@ -7157,7 +7272,6 @@ impl Core {
                                 sender.name,
                                 sender.email,
                                 args.account_id,
-                                agent.as_deref(),
                                 (!receipt_to.is_empty())
                                     .then(|| serde_json::to_string(&receipt_to))
                                     .transpose()?,
@@ -7268,6 +7382,8 @@ impl Core {
                     rusqlite::params![draft_id, (!staged.is_empty()) as i64],
                 )?;
                 if let Some(all_folder) = gmail_all_folder {
+                    // A draft edited in Trash goes back to Drafts.
+                    repo::messages::set_uid_and_folder(&tx, draft_id, drafts_folder, None)?;
                     repo::gmail::set_message_folders(
                         &tx,
                         draft_id,
@@ -8769,6 +8885,8 @@ impl Core {
                 name: a.name.clone(),
                 partstat: Some("NEEDS-ACTION".into()),
                 answered_at: None,
+                role: None,
+                cutype: None,
             })
             .collect();
 
@@ -8876,36 +8994,43 @@ impl Core {
                 oauth::providers::MS_CALENDARS_SCOPE,
             )
             .await?;
-        // Fold the join link into the body so it rides along in Outlook/Teams.
-        let body_html = match (&args.description, &args.join_url) {
-            (d, Some(url)) => Some(format!(
-                "{}<p><a href=\"{}\">Join the meeting</a></p>",
-                d.as_deref().unwrap_or(""),
-                url
-            )),
-            (Some(d), None) if !d.trim().is_empty() => Some(d.clone()),
-            _ => None,
-        };
+        let body = graphcal::event_body(args.description.as_deref(), args.join_url.as_deref());
         let attendees = args
             .attendees
             .iter()
             .map(|a| graph::GraphAttendee {
                 email: a.email.clone(),
                 name: a.name.clone(),
+                kind: "required",
             })
             .collect();
+        // It takes the default reminder along, as the event here has it.
+        let reminder = if args.all_day {
+            None
+        } else {
+            event_reminders::default_minutes(&self.get_settings().await?)
+                .first()
+                .copied()
+        };
         graph::create_calendar_event(
             net::proxy::Owner::Account(account_id),
             &token,
             None,
             &graph::GraphEvent {
-                subject: args.summary.trim(),
-                body_html,
-                location: args.location.as_deref(),
-                start_ms: args.starts_at,
-                end_ms: args.ends_at,
-                all_day: args.all_day,
-                attendees,
+                subject: Some(args.summary.trim()),
+                body: (!body.is_empty()).then_some(body),
+                location: args
+                    .location
+                    .as_deref()
+                    .filter(|location| !location.is_empty())
+                    .map(Some),
+                times: Some(graph::GraphTimes {
+                    start_ms: args.starts_at,
+                    end_ms: args.ends_at,
+                    all_day: args.all_day,
+                }),
+                attendees: Some(attendees),
+                reminder: Some(reminder),
             },
         )
         .await
@@ -9128,26 +9253,7 @@ impl Core {
             ));
         }
 
-        // Preserve responses attendees already gave; new addresses start out
-        // NEEDS-ACTION.
-        let attendees: Vec<EventAttendee> = args
-            .attendees
-            .iter()
-            .map(|a| {
-                let previous = existing
-                    .attendees
-                    .iter()
-                    .find(|old| old.email.eq_ignore_ascii_case(&a.email));
-                EventAttendee {
-                    email: a.email.clone(),
-                    name: a.name.clone(),
-                    partstat: previous
-                        .and_then(|old| old.partstat.clone())
-                        .or_else(|| Some("NEEDS-ACTION".into())),
-                    answered_at: previous.and_then(|old| old.answered_at),
-                }
-            })
-            .collect();
+        let attendees = guests_after_edit(&existing.attendees, &args.attendees);
 
         let args_for_db = args.clone();
         let atts_for_db = attendees.clone();
@@ -9900,6 +10006,26 @@ impl Core {
 
     pub async fn calendar_sync_now(&self, account_id: Option<i64>) {
         self.nudge_cal(account_id).await;
+    }
+
+    /// Sync every account's calendars now, and return once each has finished
+    /// a sync that started after this call: for a check in the background,
+    /// where the store closes soon after. Call [`Self::start_accounts_now`]
+    /// first.
+    pub async fn sync_calendars_now(&self) {
+        let handles: Vec<caldav::task::CalTaskHandle> =
+            self.cal_handles.read().await.values().cloned().collect();
+        futures::future::join_all(handles.iter().map(caldav::task::CalTaskHandle::sync_now)).await;
+    }
+
+    /// Whether a calendar of any account syncs with a server.
+    pub async fn syncs_calendars(&self) -> bool {
+        self.paths.calendar_db_file().exists()
+            && self
+                .calendar_db
+                .read(|conn| repo::caldav::accounts_with_enabled_connections(conn))
+                .await
+                .is_ok_and(|accounts| !accounts.is_empty())
     }
 
     /// Queue a calendar write for the account's calendar task, when the
@@ -13069,13 +13195,8 @@ pub(crate) fn occurrence_guests(ical_raw: Option<&str>) -> Vec<(i64, Vec<EventAt
             let original = event.recurrence_id_ms?;
             let guests = event
                 .attendees
-                .into_iter()
-                .map(|guest| EventAttendee {
-                    email: guest.email,
-                    name: guest.name,
-                    partstat: guest.partstat,
-                    answered_at: None,
-                })
+                .iter()
+                .map(EventAttendee::from)
                 .collect::<Vec<_>>();
             (!guests.is_empty()).then_some((original, guests))
         })
@@ -13147,6 +13268,85 @@ pub(crate) fn mark_invitations(
                 .clone()
                 .filter(|answer| answer != "NEEDS-ACTION");
         }
+    }
+}
+
+/// The guests of an event after an edit to `chosen`: those it had keep their
+/// answer, role and type, and new ones are required guests yet to answer.
+fn guests_after_edit(had: &[EventAttendee], chosen: &[Address]) -> Vec<EventAttendee> {
+    chosen
+        .iter()
+        .map(|guest| {
+            let previous = had
+                .iter()
+                .find(|old| old.email.eq_ignore_ascii_case(&guest.email));
+            EventAttendee {
+                email: guest.email.clone(),
+                name: guest.name.clone(),
+                partstat: previous
+                    .and_then(|old| old.partstat.clone())
+                    .or_else(|| Some("NEEDS-ACTION".into())),
+                answered_at: previous.and_then(|old| old.answered_at),
+                role: previous.and_then(|old| old.role.clone()),
+                cutype: previous.and_then(|old| old.cutype.clone()),
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod guests_after_edit_tests {
+    use super::*;
+
+    #[test]
+    fn guests_keep_what_they_had_and_new_ones_are_required() {
+        let ana = EventAttendee {
+            email: "Ana@example.com".into(),
+            name: Some("Ana".into()),
+            partstat: Some("ACCEPTED".into()),
+            answered_at: Some(5),
+            role: Some("OPT-PARTICIPANT".into()),
+            cutype: None,
+        };
+        let room = EventAttendee {
+            email: "room-1@example.com".into(),
+            name: None,
+            partstat: Some("ACCEPTED".into()),
+            answered_at: None,
+            role: None,
+            cutype: Some("RESOURCE".into()),
+        };
+        let chosen = [
+            Address {
+                name: None,
+                email: "ana@example.com".into(),
+            },
+            Address {
+                name: Some("Bo".into()),
+                email: "bo@example.com".into(),
+            },
+        ];
+        assert_eq!(
+            guests_after_edit(&[ana, room], &chosen),
+            [
+                EventAttendee {
+                    email: "ana@example.com".into(),
+                    name: None,
+                    partstat: Some("ACCEPTED".into()),
+                    answered_at: Some(5),
+                    role: Some("OPT-PARTICIPANT".into()),
+                    cutype: None,
+                },
+                EventAttendee {
+                    email: "bo@example.com".into(),
+                    name: Some("Bo".into()),
+                    partstat: Some("NEEDS-ACTION".into()),
+                    answered_at: None,
+                    role: None,
+                    cutype: None,
+                },
+            ]
+        );
     }
 }
 
@@ -13241,6 +13441,44 @@ fn messages_by_thread(
         }
     }
     Ok(scopes)
+}
+
+/// What `kind` would keep back in conversations, or in the chosen messages
+/// of them, because it waits to be sent: only a look, as what it would do
+/// is rolled back. `waiting` holds the conversations with such drafts
+/// (see [`repo::actions::threads_with_waiting_sends`]).
+fn kept_in(
+    conn: &mut rusqlite::Connection,
+    waiting: &std::collections::HashSet<i64>,
+    kind: ActionKind,
+    scopes: &[(i64, Option<Vec<i64>>)],
+    params: Option<&ActionParams>,
+) -> Result<Option<KeptForSending>> {
+    if !kind.keeps_waiting_mail_out() {
+        return Ok(None);
+    }
+    let mut found: Option<KeptForSending> = None;
+    for (thread_id, messages) in scopes {
+        if !waiting.contains(thread_id) {
+            continue;
+        }
+        let tx = conn.transaction()?;
+        let applied =
+            apply_thread_action_keeping(&tx, *thread_id, messages.as_deref(), kind, params)?;
+        let (scheduled, sending) = repo::actions::split_waiting_sends(&tx, &applied.kept)?;
+        tx.rollback()?;
+        if applied.kept.is_empty() {
+            continue;
+        }
+        let found = found.get_or_insert_with(|| KeptForSending {
+            moves_other_mail: true,
+            ..KeptForSending::default()
+        });
+        found.scheduled.extend(scheduled);
+        found.sending.extend(sending);
+        found.moves_other_mail &= !applied.actions.is_empty();
+    }
+    Ok(found)
 }
 
 /// Whether any message of the conversation is still in an inbox.
@@ -13530,7 +13768,29 @@ pub(crate) fn apply_thread_action_in(
     kind: ActionKind,
     params: Option<&ActionParams>,
 ) -> Result<Vec<(i64, i64)>> {
+    Ok(apply_thread_action_keeping(tx, thread_id, only, kind, params)?.actions)
+}
+
+/// What an action did to a conversation.
+#[derive(Default)]
+struct Applied {
+    /// The actions it queued, with their accounts.
+    actions: Vec<(i64, i64)>,
+    /// The drafts it would have moved or deleted, which stay where they are
+    /// because they wait to be sent.
+    kept: Vec<i64>,
+}
+
+/// [`apply_thread_action_in`], which also says what it kept back.
+fn apply_thread_action_keeping(
+    tx: &rusqlite::Transaction,
+    thread_id: i64,
+    only: Option<&[i64]>,
+    kind: ActionKind,
+    params: Option<&ActionParams>,
+) -> Result<Applied> {
     let mut out: Vec<(i64, i64)> = Vec::new();
+    let mut kept: Vec<i64> = Vec::new();
 
     let (account_id, mail_protocol): (i64, MailProtocol) = tx.query_row(
         "SELECT t.account_id, a.mail_protocol
@@ -13550,14 +13810,17 @@ pub(crate) fn apply_thread_action_in(
             kind,
             ActionKind::Archive | ActionKind::Trash | ActionKind::DeletePermanently
         );
-    let mut stmt = tx.prepare(
-        "SELECT m.id, m.folder_id, m.uid, m.is_read, m.is_starred, COALESCE(f.role,'')
+    let mut stmt = tx.prepare(&format!(
+        "SELECT m.id, m.folder_id, m.uid, m.is_read, m.is_starred, COALESCE(f.role,''),
+                m.is_draft = 1 AND EXISTS(SELECT 1 FROM pending_actions pa
+                                          WHERE pa.message_id = m.id AND {})
          FROM messages m LEFT JOIN folders f ON f.id = m.folder_id
          WHERE m.thread_id = ?1 AND (m.is_draft = 0 OR ?2 = 1)",
-    )?;
+        repo::actions::WAITING_SEND
+    ))?;
     #[allow(clippy::type_complexity)]
-    let msgs: Vec<(i64, Option<i64>, Option<i64>, bool, bool, String)> = stmt
-        .query_map(rusqlite::params![thread_id, include_drafts as i64], |r| {
+    let rows: Vec<(i64, Option<i64>, Option<i64>, bool, bool, String, bool)> = stmt
+        .query_map(rusqlite::params![thread_id, include_drafts], |r| {
             Ok((
                 r.get(0)?,
                 r.get(1)?,
@@ -13565,13 +13828,23 @@ pub(crate) fn apply_thread_action_in(
                 r.get::<_, i64>(3)? != 0,
                 r.get::<_, i64>(4)? != 0,
                 r.get(5)?,
+                r.get(6)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     drop(stmt);
-    let mut msgs = msgs;
-    if let Some(only) = only {
-        msgs.retain(|message| only.contains(&message.0));
+    // A draft that waits to be sent stays where it is when the rest moves:
+    // its send files it.
+    let mut waiting = std::collections::HashSet::new();
+    let mut msgs = Vec::with_capacity(rows.len());
+    for (id, folder, uid, is_read, is_starred, role, is_waiting) in rows {
+        if only.is_some_and(|only| !only.contains(&id)) {
+            continue;
+        }
+        if is_waiting && kind.keeps_waiting_mail_out() {
+            waiting.insert(id);
+        }
+        msgs.push((id, folder, uid, is_read, is_starred, role));
     }
     let message_only = only.is_some();
     let scoped = |mut payload: serde_json::Value| {
@@ -13599,6 +13872,10 @@ pub(crate) fn apply_thread_action_in(
                         |row| row.get::<_, bool>(0),
                     )?;
                 if !thrown_away {
+                    continue;
+                }
+                if waiting.contains(id) {
+                    kept.push(*id);
                     continue;
                 }
                 let already_queued: bool = tx.query_row(
@@ -13664,7 +13941,7 @@ pub(crate) fn apply_thread_action_in(
             if let Some((id, _f, _u, _r, is_starred, _role)) = msgs.iter().max_by_key(|m| m.0) {
                 if *is_starred {
                     repo::threads::recompute(tx, thread_id)?;
-                    return Ok(out);
+                    return Ok(Applied { actions: out, kept });
                 }
                 repo::messages::set_starred(tx, *id, true)?;
                 let aid = repo::actions::enqueue(
@@ -13717,7 +13994,9 @@ pub(crate) fn apply_thread_action_in(
                     // own, moves too.
                     _ => role != target_role,
                 };
-                if movable && f.is_some() {
+                if movable && f.is_some() && waiting.contains(id) {
+                    kept.push(*id);
+                } else if movable && f.is_some() {
                     let aid = enqueue_move(
                         tx,
                         account_id,
@@ -13754,6 +14033,10 @@ pub(crate) fn apply_thread_action_in(
                 if (role == from_role || (kind == ActionKind::Unarchive && role == roles::ALL))
                     && f.is_some()
                 {
+                    if waiting.contains(id) {
+                        kept.push(*id);
+                        continue;
+                    }
                     let aid = enqueue_move(
                         tx,
                         account_id,
@@ -13783,6 +14066,10 @@ pub(crate) fn apply_thread_action_in(
             }
             for (id, f, u, _r, _s, _role) in &msgs {
                 if f.is_some() && *f != Some(target) {
+                    if waiting.contains(id) {
+                        kept.push(*id);
+                        continue;
+                    }
                     let aid = enqueue_move(
                         tx,
                         account_id,
@@ -13926,7 +14213,7 @@ pub(crate) fn apply_thread_action_in(
     }
 
     repo::threads::recompute(tx, thread_id)?;
-    Ok(out)
+    Ok(Applied { actions: out, kept })
 }
 
 #[cfg(test)]
@@ -14480,22 +14767,28 @@ mod move_action_validation_tests {
                 .await
                 .unwrap()
         );
-        core.db
-            .write(move |conn| {
-                repo::actions::enqueue(
-                    conn,
-                    1,
-                    "trash",
-                    Some(draft_id),
-                    None,
-                    &serde_json::json!({"srcUid": 42}),
-                    None,
-                )?;
-                Ok(())
-            })
-            .await
-            .unwrap();
-        assert!(!sync::is_local_only_draft(&ctx, draft_id).await.unwrap());
+        for kind in ["archive", "unarchive", "spam", "not_spam", "move", "trash"] {
+            core.db
+                .write(move |conn| {
+                    conn.execute("DELETE FROM pending_actions", [])?;
+                    repo::actions::enqueue(
+                        conn,
+                        1,
+                        kind,
+                        Some(draft_id),
+                        None,
+                        &serde_json::json!({"srcUid": 42}),
+                        None,
+                    )?;
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            assert!(
+                !sync::is_local_only_draft(&ctx, draft_id).await.unwrap(),
+                "{kind}"
+            );
+        }
         sync::finish_permanent_delete(&ctx, Some(draft_id))
             .await
             .unwrap();
@@ -14506,6 +14799,46 @@ mod move_action_validation_tests {
                 .await
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    /// An IMAP account never uploads a draft, and its send leaves the draft
+    /// where it is: a draft made here stays this device's own while its send
+    /// waits, so a move queued before the send ends here too.
+    #[tokio::test]
+    async fn an_imap_draft_stays_local_while_its_send_waits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::start(Paths::for_tests(tmp.path())).await.unwrap();
+        let draft_id = core
+            .db
+            .write(|conn| {
+                db::testutil::seed_account(conn);
+                let (_, draft_id) = db::testutil::seed_message(conn, "me@test.dev", "Plans", false);
+                conn.execute(
+                    "UPDATE messages SET is_draft = 1, uid = NULL WHERE id = ?1",
+                    [draft_id],
+                )?;
+                conn.execute(
+                    "INSERT INTO drafts_meta (message_id) VALUES (?1)",
+                    [draft_id],
+                )?;
+                repo::actions::enqueue(
+                    conn,
+                    1,
+                    "send",
+                    Some(draft_id),
+                    None,
+                    &serde_json::json!({"draftId": draft_id, "scheduled": true}),
+                    Some(now_ms() + 3_600_000),
+                )?;
+                Ok(draft_id)
+            })
+            .await
+            .unwrap();
+        assert!(
+            sync::is_local_only_draft(&core.sync_ctx(), draft_id)
+                .await
+                .unwrap()
         );
     }
 

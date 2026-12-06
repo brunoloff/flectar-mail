@@ -468,28 +468,55 @@ as well, except in GNOME, whose top bar has no tooltips.
 ## Event reminders
 
 On Windows, macOS and Linux, Flectar Mail reminds you of events before they
-start while it's running, with a notification that says when the event is and
-where. **Join** opens the event's online meeting, when it has one, **Snooze**
-shows the reminder again a few minutes later, and **Dismiss** takes it away.
-Click the reminder to see the event in the calendar. A reminder goes away by
-itself once the event ends, is moved, cancelled or deleted, or you decline it.
+start while it's running, and on Android and iOS even when it isn't, with a
+notification that says when the event is and where. **Join** opens the event's
+online meeting, when it has one, **Snooze** shows the reminder again a few
+minutes later, and **Dismiss** takes it away. Click the reminder to see the
+event in the calendar. A reminder goes away by itself once the event ends, is
+moved, cancelled or deleted, or you decline it.
 When Flectar Mail starts after a reminder was due, it still shows it until the
 event ends.
 
 Events from Google, Microsoft and CalDAV calendars remind you when their
-calendar says, so the reminders you set in their own apps work here too, and a
-reminder another app has already dismissed stays dismissed where the calendar
-keeps track of that. Events you make in Flectar Mail, and invitations from mail
-that only Flectar Mail keeps, use the **Default reminders** in Settings →
-Notifications: 15 minutes before the event unless you change them, and none for
-all-day events.
+calendar says, so the reminders you set in their own apps work here too. In
+your own Outlook and CalDAV calendars, a reminder you dismiss or snooze is
+dismissed or snoozed on your other devices and in the calendar's other apps
+too, and one dismissed or snoozed in another app follows here where the
+calendar keeps track of that. In Google calendars, and in calendars someone
+shares with you, each device keeps its own. Events you make in Flectar Mail,
+and invitations from mail that only Flectar Mail keeps, use the **Default
+reminders** in Settings → Notifications: 15 minutes before the event unless you
+change them, and none for all-day events. An event you make in a Google,
+Microsoft or CalDAV calendar takes them along, so the calendar's other apps
+remind you too.
+
+To change an event's reminders, open it in the calendar and choose them under
+**Reminders**, up to five, or one in an Outlook calendar. They apply to every
+event of a repeating series, and an event on a calendar server keeps them
+there, so your other devices remind you at the same times. Reminders another
+app set for a fixed time or for when the event ends stay as they are, and
+events in a calendar you can only read keep theirs.
 
 **Snooze for** sets how long a snoozed reminder waits, 5 minutes by default.
 Reminders play a sound, once when several show together, which **Reminder
 sound** turns off, and **Event reminders** turns them all off. On Windows and
 most Linux desktops a reminder stays on screen until you answer it. On macOS it
 does when Flectar Mail's notifications use the **Alerts** style in System
-Settings → Notifications. To get reminders with the window closed, turn on
+Settings → Notifications. On Android it pops up at the top of the screen, in
+the **Event reminders** channel when it may play the sound and in **Event
+reminders without sound** otherwise, which you can each change in Android's
+settings. Flectar Mail checks your calendars in the background about every 15
+minutes, and less often while the phone is idle, so an event added, moved or
+cancelled on another device reminds you as it now is. While Android restricts
+Flectar Mail in the background, reminders come only while the app is open. On
+iOS a reminder stays on screen when Flectar Mail's **Banner Style** is
+**Persistent** in iOS Settings → Notifications. Flectar Mail schedules its next
+56 reminders with iOS, which shows each at its time even while the app is
+closed. It checks your calendars when iOS lets it, as it checks for new mail, so
+an event added, moved or cancelled on another device reminds you as it now is
+once it has checked. While Low Power Mode is on or Background App Refresh is off
+for Flectar Mail, the reminders it scheduled still come, and the rest wait until
+you open the app. To get reminders on a computer with the window closed, turn on
 **Keep running in system tray** in Settings → General, or **Keep running in the
 background** in the Flatpak.
 
@@ -601,11 +628,11 @@ in view while you write.
 
 Mail, calendars, and contacts sit side by side, synced over Google, Microsoft,
 CalDAV, and CardDAV. Mailbox and calendar data are stored locally, so synced
-data stays useful without a connection. Saving an event on a Google or CalDAV
-calendar changes only what you edited, so its time zone, its guests' details,
-its alarms and what other calendar apps keep in it stay as they were. The Files
-view browses JMAP and WebDAV storage, searches mail attachments, keeps files
-offline, and previews PDFs, images and text.
+data stays useful without a connection. Saving an event on a Google, Microsoft
+or CalDAV calendar changes only what you edited, so its time zone, its guests'
+details, its alarms and what other calendar apps keep in it stay as they were.
+The Files view browses JMAP and WebDAV storage, searches mail attachments, keeps
+files offline, and previews PDFs, images and text.
 [Contacts and CardDAV](carddav-contacts.md) describes how contacts are stored
 and synced. To sync an account's contacts with a CardDAV server, open its card
 in Settings → Accounts and choose **Connect** under Contacts. A Gmail account
@@ -907,7 +934,12 @@ The clock beside **Send** in the composer schedules the message for
 **Tomorrow morning**, **Tomorrow afternoon**, **Monday morning**, or a date and
 time of your own. Scheduled messages wait in **Scheduled** in the sidebar.
 Open one to send it now, pick another time, or **Cancel send**, which makes it
-a draft again.
+a draft again. Moving a scheduled message, or a conversation with one, to
+Trash cancels the send, so Flectar Mail asks first. **Undo** brings the mail
+back, but not the schedule. Other moves of a conversation leave its scheduled
+message where it is, and a scheduled message on its own moves only to Trash.
+Deleting a scheduled message for good, also by emptying Trash, cancels its
+send. A message that is being sent can't be deleted until it has gone out.
 
 The device you scheduled a message on sends it at its time, as long as
 Flectar Mail runs there. With **Keep running in system tray** (**Keep running
@@ -1025,9 +1057,10 @@ made keep running beside them.
 
 Below the rules, **Clean up** empties Trash and Junk of mail that has been
 there for a week up to three months, as you choose. The time counts from when a
-message went into the folder, not from when it arrived, and starred mail stays.
-Flectar Mail deletes such mail for good while it's open. Gmail and Outlook.com
-already empty both folders after 30 days on their own.
+message went into the folder, not from when it arrived, and starred mail and
+scheduled messages stay. Flectar Mail deletes such mail for good while it's
+open. Gmail and Outlook.com already empty both folders after 30 days on their
+own.
 
 ## Importance
 
@@ -1203,7 +1236,8 @@ withheld, and passwords, sign-in tokens and keys never reach an agent.
 
 With Write drafts on, agents can also save plain-text drafts, new messages or
 replies, in Drafts for you to check and send yourself. An agent can change its
-own draft until you edit it, and never anyone else's.
+own draft until you edit it or move it to Trash or Spam, and never anyone
+else's.
 
 Three more switches let agents mark messages read or flagged, move them to the
 archive, to Trash or to another folder, and add or take off your labels. They
