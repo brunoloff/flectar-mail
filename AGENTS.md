@@ -111,6 +111,23 @@ into unpacked files. Backtraces still show file:line; for a full debugger
 session on one crate, override locally, e.g.
 `CARGO_PROFILE_DEV_DEBUG=2 cargo build`.
 
+That block exists only on `brunoloff`. Topic branches cut from `upstream/main`
+build with upstream's `debug = 1`, which makes each of the app's ~40
+integration-test binaries about 1.3 GB and fills this disk. When building or
+testing on such a branch, pass the same settings on the command line, without
+committing them:
+
+```bash
+cargo --config 'profile.dev.debug="line-tables-only"' \
+      --config 'profile.dev.package."*".debug=false' \
+      --config 'profile.test.debug="line-tables-only"' \
+      --config 'profile.test.package."*".debug=false' \
+      test --workspace --locked
+```
+
+Add `CARGO_INCREMENTAL=0` for one-off validation runs. The incremental cache
+under `target/debug/incremental` grows to more than 10 GB.
+
 `scripts/brunoloff-install-local.sh` (fork-local) builds a release binary and
 installs it with a desktop launcher under `~/.local`. It relaxes the release
 profile (no LTO, 16 codegen units) and runs cargo in a memory-capped systemd
