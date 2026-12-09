@@ -76,6 +76,14 @@ When upstream merges a PR, the next `git merge upstream/main` into `brunoloff`
 absorbs it cleanly; delete the topic branch. When upstream rejects one, keep
 the branch merged into `brunoloff` and treat it as personal.
 
+When the maintainer pushes commits to one of our open PR branches, merge the
+updated branch into `brunoloff`, so the fork runs the reviewed version.
+**Exception: database migrations.** They are numbered by position
+(`PRAGMA user_version` counts them), so a migration that isn't in upstream yet
+can take the slot of upstream's next migration in the real local database. The
+database would then skip upstream's migration for good. Merge such a branch
+only up to the commit before the migration, or wait until upstream merges it.
+
 ## Upstream rules that every PR must follow
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md). Key points:
