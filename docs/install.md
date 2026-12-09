@@ -1,7 +1,7 @@
 # Installing Flectar Mail
 
 Flectar Mail is in development and isn't stable yet. Preview builds are
-published on [GitHub Releases](https://github.com/flectar/mail/releases). The
+published on [GitHub Releases](https://github.com/flectar/mail/releases/latest). The
 [README](../README.md#-get-flectar-mail) lists the files for each platform.
 
 The builds from GitHub Releases tell you when a newer version is out. Once a
@@ -31,6 +31,15 @@ turned on in its Google Cloud project. Google Calendar also needs the CalDAV
 API and the Google Calendar API, Google Contacts the Google Contacts CardDAV
 API, and sending large files from Google Drive the Google Drive API.
 
+On Android, Google finds the Cloud project from the app's package name and
+signing certificate rather than from a client ID, and only one project can
+register each pair of them. The APKs on GitHub and Google Play are signed with
+Flectar's key, which belongs to Flectar Mail's own project, so there's no
+Google client ID to enter on a phone. To use your own project there, sign the
+app with your own key, as described in
+[Using your own Google Cloud project](#using-your-own-google-cloud-project), or
+add Gmail with a Google app password.
+
 ## Windows and macOS
 
 Windows previews are unsigned; macOS previews are ad-hoc signed and not
@@ -59,11 +68,14 @@ The commands below install the x64 files, and the arm64 files install the same
 way.
 
 ```bash
+sudo apt install ./flectar-mail-<version>-linux-x64.deb
 sudo dnf install ./flectar-mail-<version>-linux-x64.rpm
 sudo zypper install ./flectar-mail-<version>-linux-x64.rpm
 flatpak install --user ./flectar-mail-<version>-linux-x64.flatpak
 flatpak run com.flectar.mail
 ```
+
+The Debian package needs Debian 12 or later, or Ubuntu 22.04 or later.
 
 ### Raspberry Pi
 
@@ -118,13 +130,13 @@ while waiting for an RPM release built with the compatibility checks above.
 The Flatpak preview is provided as a standalone test bundle. It is not yet a
 Flathub package and therefore does not receive automatic Flathub updates. It has
 no tray icon, because the tray backend can't use a sandbox-safe D-Bus name yet.
-Instead, **Keep running in the background** in Settings → General keeps it
-checking for new mail after you close the window, once the desktop's Background
-portal allows it. Open Flectar Mail again to bring the window back, and press
-Ctrl+Q in it to quit. GNOME also lists it under Background Apps in the system
-menu, where you can quit it too.
+Instead, **Keep running in the background** in Settings → General → System
+integration keeps it checking for new mail after you close the window, once the
+desktop's Background portal allows it. Open Flectar Mail again to bring the
+window back, and press Ctrl+Q in it to quit. GNOME also lists it under
+Background Apps in the system menu, where you can quit it too.
 Starting automatically at sign-in goes through the same portal, and starts
-without a window while background mode is on. The app icon stays orange there,
+without a window while **Start in the background** is on. The app icon stays orange there,
 because the sandbox cannot change the launcher icon on the host.
 
 ### Keyring
@@ -189,6 +201,47 @@ migration command, required secrets, backups, and Play App Signing.
 Local developer builds can still generate a local test key. They only update
 installations signed with that same local key.
 
+### Using your own Google Cloud project
+
+Gmail sign-in through your own Google Cloud project needs a copy of the app
+signed with your own key, since Flectar's key is registered to Flectar Mail's
+project. A build from source is such a copy, and so is the published APK
+signed again:
+
+1. Create a key once, and keep it and its password. Every later version must
+   be signed with the same key.
+
+   ```bash
+   keytool -genkeypair -keystore flectar-mail.keystore -alias flectar-mail \
+     -keyalg RSA -keysize 4096 -validity 10000
+   ```
+
+2. Sign a copy of the APK with `apksigner` from the Android SDK build tools.
+
+   ```bash
+   apksigner sign --ks flectar-mail.keystore \
+     --out flectar-mail-own-key.apk flectar-mail-<version>-android-arm64.apk
+   ```
+
+3. Uninstall the copy signed by Flectar, if the phone has one. Android installs
+   an update only when the same key signed it, so this removes the app's data
+   on the phone, and you add your accounts again.
+4. Install your copy, with `adb install flectar-mail-own-key.apk` or by
+   opening the file on the phone.
+5. Open **Sign-in settings** on the welcome screen and choose Google. It shows
+   the package name and your key's SHA-1 certificate fingerprint. In your
+   Google Cloud project, create an OAuth client of the Android type with them,
+   and turn on the Gmail API and the other APIs listed in
+   [Signing in to Gmail and Outlook](#signing-in-to-gmail-and-outlook). While
+   the project's consent screen is in testing, add your Google account as a
+   test user.
+
+Gmail sign-in then goes through your project, with no client ID to enter:
+Google Play services finds the project from the app's signature. Outlook on
+such a copy needs your own Microsoft app registration too, with the signature
+hash that Sign-in settings shows under Microsoft. Sign each new version with
+the same key before installing it.
+
 ## iOS
 
 The iOS app runs on iPhone and iPad with iOS 17 or later. Apple only installs
@@ -204,7 +257,7 @@ ID:
   it.
 - [Sideloadly](https://sideloadly.io) on Windows or macOS: install
   `flectar-mail-<version>-ios-arm64.ipa` from the
-  [release](https://github.com/flectar/mail/releases) with your Apple ID.
+  [release](https://github.com/flectar/mail/releases/latest) with your Apple ID.
 
 After the first install, turn on **Settings > Privacy & Security > Developer
 Mode**. With a free Apple ID, sideloaded apps stop opening after 7 days unless

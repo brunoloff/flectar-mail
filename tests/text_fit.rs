@@ -14,13 +14,14 @@
 
 use flectar_mail::{
     AccountImport, AccountMailPreferences, AccountRow, AppIcon, AppTheme, AppWindow,
-    CalendarAgendaRow, CalendarBar, CalendarConnectionRow, CalendarDay, CalendarEventRow,
-    CalendarSourceRow, CalendarTimedBlock, CalendarWeekDay, ComposerUi, ContactAccountRow,
-    ContactRow, ContactSidebarRow, ContactSidebarRowKind, ContactSyncState, ContactValueRow,
-    EmailRow, ImportAccountRow, ImportFailureRow, ImportFindingRow, ImportProfileRow,
-    LocalizedMessage, MailAttachment, MailAttachments, MailLabelRow, MailListEntry, MailProfileRow,
-    MailboxRole, MailboxRow, MotionSettings, ProfileMemberRow, ReaderUi, SidebarRow,
-    SidebarRowKind, StorageUsageRow, ThreadMessageRow,
+    CalendarAgendaRow, CalendarBar, CalendarConnectionRow, CalendarDay, CalendarEditorTimes,
+    CalendarEventRow, CalendarSourceRow, CalendarTimedBlock, CalendarWeekDay, ComposerUi,
+    ContactAccountRow, ContactRow, ContactSidebarRow, ContactSidebarRowKind, ContactSyncState,
+    ContactValueRow, EmailRow, ImportAccountRow, ImportFailureRow, ImportFindingRow,
+    ImportProfileRow, LocalizedMessage, MailAttachment, MailAttachments, MailLabelRow,
+    MailListEntry, MailProfileRow, MailboxRole, MailboxRow, MotionSettings, ProfileMemberRow,
+    ReaderUi, SidebarRow, SidebarRowKind, SidebarViewChoice, SidebarViewsUi, SidebarVisibility,
+    StorageUsageRow, ThreadMessageRow,
 };
 use i_slint_core::accessibility::{
     AccessibilityAction, AccessibleStringProperty, SupportedAccessibilityAction,
@@ -381,6 +382,27 @@ fn apply_fixture(app: &AppWindow) {
     // Linux shows the app icon card with its longest description and note.
     app.global::<AppIcon>().set_available(true);
     app.global::<AppIcon>().set_platform("linux".into());
+    // Settings' Sidebar card, each mailbox with one of its longer choices.
+    app.global::<SidebarViewsUi>().set_views(model(
+        [
+            (MailboxRole::Starred, SidebarVisibility::IfNotEmpty, true),
+            (MailboxRole::Snoozed, SidebarVisibility::IfNotEmpty, true),
+            (MailboxRole::Sent, SidebarVisibility::UnderMore, false),
+            (MailboxRole::Scheduled, SidebarVisibility::IfNotEmpty, true),
+            (MailboxRole::Archive, SidebarVisibility::UnderMore, false),
+            (MailboxRole::Spam, SidebarVisibility::UnderMore, true),
+            (MailboxRole::Trash, SidebarVisibility::UnderMore, true),
+            (MailboxRole::Drafts, SidebarVisibility::Always, true),
+        ]
+        .map(
+            |(role, visibility, offers_if_not_empty)| SidebarViewChoice {
+                role,
+                visibility,
+                offers_if_not_empty,
+            },
+        )
+        .to_vec(),
+    ));
     app.set_startup_ready(true);
     app.set_startup_hydrated(true);
     app.set_connected_accounts(model(accounts()));
@@ -1031,7 +1053,9 @@ fn states() -> Vec<State> {
         state("calendar event editor", |app| {
             app.set_active_view("calendar".into());
             app.set_calendar_event_title("Quarterly planning review".into());
-            app.set_calendar_event_date("2026-10-19".into());
+            let times = app.global::<CalendarEditorTimes>();
+            times.set_start_date("2026-10-19".into());
+            times.set_end_date("2026-10-19".into());
             app.set_calendar_editor_open(true);
         }),
         State {

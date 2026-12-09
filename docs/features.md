@@ -7,10 +7,13 @@ A closer look at what the [README](../README.md) summarizes.
 - [Search](#search)
 - [Checking for mail](#checking-for-mail)
 - [Server settings for new accounts](#server-settings-for-new-accounts)
+- [Editing an account](#editing-an-account)
 - [Advanced account settings](#advanced-account-settings)
 - [Special folders](#special-folders)
 - [Choosing folders](#choosing-folders)
+- [Mailboxes in the sidebar](#mailboxes-in-the-sidebar)
 - [Sender addresses](#sender-addresses)
+- [Shared mailboxes](#shared-mailboxes)
 - [Automatic Cc and Bcc](#automatic-cc-and-bcc)
 - [New-mail notifications](#new-mail-notifications)
 - [Event reminders](#event-reminders)
@@ -300,6 +303,19 @@ address's domain could have been forged, so **Connect** waits until you tick
 their own calendars through their sign-in, and Google accounts their contacts
 as well, so their dialogs stay empty.
 
+## Editing an account
+
+**Edit**, the pencil on an IMAP, POP3 or JMAP account's card in Settings →
+Accounts, opens the form the account was added with. Leaving the password empty
+keeps the saved one, as an empty SMTP password does. An account that shows
+**Sign-in required** is the exception, since its server refused the saved
+password or this device has none yet, as after a restore. The form then asks
+for the password, and **Sign in again** opens it that way. Flectar Mail signs in
+to the servers with the new settings before it saves them. The address stays as
+it is, because another address is another account. Other addresses an account
+sends from go on its **Signatures** tab, as
+[Sender addresses](#sender-addresses) describes.
+
 ## Advanced account settings
 
 When you add or edit an IMAP or POP3 account, **Advanced settings** at the end
@@ -358,10 +374,10 @@ accounts.
 
 A Gmail account's labels show as Gmail's own label list shows them, which
 **Show in label list** in Gmail's settings sets. A label Gmail hides waits under
-**More** below the account's other labels, and one Gmail shows only while it
-has unread mail waits there while it has none. **Hide label** and **Show label**
-in a label's menu change it in Gmail too, so Gmail on the web and your other
-devices follow.
+**More**, after the account's other labels, and opening **More** lists it below.
+One Gmail shows only while it has unread mail waits there while it has none.
+**Hide label** and **Show label** in a label's menu change it in Gmail too, so
+Gmail on the web and your other devices follow.
 
 An IMAP or JMAP account can also leave folders out of what this device syncs,
 such as a large archive. Turn off a folder's **Sync** switch in **Folders**, and
@@ -369,6 +385,29 @@ its mail stops downloading in the background, while the mail already here
 stays. Opening the folder checks it then. Mail that's in a synced folder too
 keeps syncing. The Inbox, Sent and Drafts always sync, and each device keeps its
 own choice.
+
+## Mailboxes in the sidebar
+
+Starred, Snoozed, Sent, Scheduled, Archive, Spam, Trash and Drafts each show in
+the sidebar when you choose. **Show in sidebar** in a mailbox's menu offers
+**Always**, **If not empty**, which shows it only while it holds mail, and
+**Under More**, which keeps it under a **More** row after the other mailboxes,
+shut until you open it. **Sidebar** in Settings → General lists every mailbox
+with its choice. A choice applies to the mailbox in every account and in All
+accounts, and Flectar Mail Sync takes it to your other devices.
+
+Snoozed and Scheduled show only while they hold mail, and the others always,
+until you choose otherwise. Sent and Archive hold mail from an account's first
+days, so they offer no **If not empty**. The Inbox always shows, and so does the
+mailbox you have open, below **More** when it's under it. A mailbox with folders
+in it keeps its row while it's empty.
+
+Mail dragged from the list to a mailbox, folder or label in the sidebar goes
+there. Held for a second over a closed row, such as **More**, an account, or a
+folder or label with others in it, the mail opens the row, so it can go to one
+inside. Let go where it can't go, and the rows it opened close again. Held near
+the top or bottom of the sidebar, the mail scrolls it to the mailboxes out of
+view.
 
 ## Sender addresses
 
@@ -388,6 +427,41 @@ start from the account you last wrote from while the view shows it. To start
 every new message from one account, choose it under **Send new messages from**
 in Settings → General, and each device keeps its own choice. Replies and
 forwards go from the address the message reached either way.
+
+## Shared mailboxes
+
+A work or school Outlook account can open the Microsoft 365 shared mailboxes
+your organization shares with it, such as a team's address. Choose **Add…**
+next to **Shared mailboxes** on the account's card in Settings → Accounts, or
+**Add shared mailbox…** in the account's menu in the sidebar, and type the
+shared mailbox's address. It opens with the Outlook account's sign-in, as in
+Microsoft's own apps, so there's nothing more to sign in to, and it gets a card
+and a place in the sidebar like any other account. Personal Microsoft accounts,
+such as Outlook.com ones, have no shared mailboxes.
+
+Opening the mailbox takes Full Access to it, which the Microsoft 365 admin
+center calls Read and manage, and sending from it takes Send As. New
+permissions can take up to an hour to apply. Full Access given to a
+mail-enabled security group you're in works too. Type the mailbox's main
+address, as an alias doesn't open it.
+
+Mail you send from the shared mailbox goes out under its address. Microsoft
+keeps a copy in the Outlook account's Sent Items, and Flectar Mail files one in
+the shared mailbox's Sent folder. When Microsoft refuses to send as the shared
+mailbox, Flectar Mail says why, and the shared mailbox's other mail waits an
+hour, the time new permissions can take, rather than being refused too.
+
+A shared mailbox opens for mail only. Its calendar, Teams meetings, automatic
+replies and OneDrive storage aren't available in Flectar Mail, as Microsoft
+would reach the Outlook account's own instead. Set its automatic replies in
+Outlook on the web, after opening it with **Open another mailbox**. Rules sort
+its mail on this device, and Outlook doesn't run them.
+
+When the Outlook account needs to sign in again, so do its shared mailboxes.
+**Reconnect** on either card signs in the Outlook account, and the shared
+mailboxes go on with it. Removing the Outlook account removes its shared
+mailboxes from the device too. Flectar Mail Sync takes them to your other
+devices, where they open once the Outlook account is signed in there.
 
 ## Automatic Cc and Bcc
 
@@ -425,8 +499,9 @@ an archive, without opening the window. A notification goes away by itself once
 its message is read, leaves the Inbox, is snoozed, or is deleted, here or on
 another device. Only mail from people plays a sound, once per batch; turn it off
 with **Notification sounds** in Settings → Notifications. To keep getting
-notifications with the window closed, turn on **Keep running in system tray** in
-Settings → General, or **Keep running in the background** in the Flatpak.
+notifications with the window closed, turn on **Minimize to tray on close** in
+Settings → General → System integration, or **Keep running in the background**
+in the Flatpak.
 
 macOS asks for permission the first time Flectar Mail has a notification to
 show. If notifications are turned off for Flectar Mail in the system's settings,
@@ -460,15 +535,15 @@ turn it off with **Unread count on the app icon** in Settings → Notifications.
 macOS shows it on the Dock and iOS on the Home Screen icon when badges are
 allowed for Flectar Mail in its notification settings, Windows on the taskbar
 button, and Linux on docks that show counts, such as KDE Plasma's, Ubuntu Dock
-and Dash to Dock, elementary OS's and Plank. With **Keep running in system
-tray** on, the tray icon shows the count too on Windows and Linux, so it stays
-in sight while the window is closed. Pointing at the tray icon shows the number
+and Dash to Dock, elementary OS's and Plank. With **Show tray icon** on, the
+tray icon shows the count too on Windows and Linux, so it stays in sight while
+the window is closed. Pointing at the tray icon shows the number
 as well, except in GNOME, whose top bar has no tooltips.
 
 ## Event reminders
 
-On Windows, macOS and Linux, Flectar Mail reminds you of events before they
-start while it's running, and on Android and iOS even when it isn't, with a
+Flectar Mail reminds you of events before they start, on Windows, macOS,
+Android and iOS even when it isn't running and on Linux while it is, with a
 notification that says when the event is and where. **Join** opens the event's
 online meeting, when it has one, **Snooze** shows the reminder again a few
 minutes later, and **Dismiss** takes it away. Click the reminder to see the
@@ -516,8 +591,15 @@ closed. It checks your calendars when iOS lets it, as it checks for new mail, so
 an event added, moved or cancelled on another device reminds you as it now is
 once it has checked. While Low Power Mode is on or Background App Refresh is off
 for Flectar Mail, the reminders it scheduled still come, and the rest wait until
-you open the app. To get reminders on a computer with the window closed, turn on
-**Keep running in system tray** in Settings → General, or **Keep running in the
+you open the app. On Windows and macOS, Flectar Mail schedules its next 56
+reminders with the system, which shows each at its time even after you quit the
+app, and answering one then starts Flectar Mail to carry out your answer. The
+system shows them as they were when Flectar Mail last ran, so an event added,
+moved or cancelled on another device after you quit reminds you as it now is
+once the app runs again. If Windows can't show a reminder at its time, as when
+the computer is off, Flectar Mail shows it once it runs, until the event ends.
+On Linux, to get reminders with the window closed, turn on **Minimize to tray
+on close** in Settings → General → System integration, or **Keep running in the
 background** in the Flatpak.
 
 ## Profiles and account colors
@@ -624,6 +706,35 @@ message moved into a window of its own opens at the size the last one had. With
 replies, forwards and drafts open in a window of their own, so your mail stays
 in view while you write.
 
+## System integration
+
+**Show tray icon** in Settings → General → System integration keeps a Flectar
+Mail icon in the system tray, or in the menu bar on macOS. On Windows and Linux,
+clicking the icon hides the window you're looking at, and brings it back
+otherwise. Its menu shows the window or quits Flectar Mail. With **Minimize to
+tray on close** on, closing the window keeps Flectar Mail running in the tray,
+so mail keeps syncing and notifications keep coming until you choose **Quit**
+there. Opening Flectar Mail again also brings the window back. On Linux the
+icon needs a desktop with a tray, which GNOME has only with an extension such as
+AppIndicator.
+
+**Start automatically** opens Flectar Mail when you sign in, and is also listed
+in your system's startup apps. With **Start minimized to tray** on too, it
+starts with its window closed while mail syncs, unless Linux has no tray to
+bring the window back from. Opening Flectar Mail yourself always shows the
+window. Closing to the tray and starting in it both need the icon, so turning
+either on shows it, and hiding the icon turns both off.
+
+The Flatpak has no tray icon. **Keep running in the background** and **Start in
+the background** keep it running with the window closed instead, once the
+desktop's Background portal allows it, and opening Flectar Mail again brings the
+window back.
+
+**Make default** under **Default email app** has Flectar Mail open the email
+links in browsers and other apps, as a new message for you to review. Windows
+opens Default apps in Windows Settings for you to choose Flectar Mail there, and
+macOS asks you to confirm the change.
+
 ## Calendar, contacts, and files
 
 Mail, calendars, and contacts sit side by side, synced over Google, Microsoft,
@@ -631,6 +742,20 @@ CalDAV, and CardDAV. Mailbox and calendar data are stored locally, so synced
 data stays useful without a connection. Saving an event on a Google, Microsoft
 or CalDAV calendar changes only what you edited, so its time zone, its guests'
 details, its alarms and what other calendar apps keep in it stay as they were.
+Besides the events you make here, you can edit the appointments in CalDAV and
+Google calendars you may write to, and the meetings you organize in your own
+CalDAV calendars. Invitations from others, events in a calendar you can only
+read, meetings in a calendar someone shares with you, and cancelled events open
+without **Edit**. When you change a meeting, your calendar server tells its
+guests if it sends invitations for you, and Flectar Mail mails an updated
+invitation to the guests it doesn't tell.
+Saving or deleting one event of a repeating series asks whether the change is
+for **This event** or **All events**. **All events** moves every event of the
+series as far as that one moved and gives them what you changed, and events
+changed on their own keep those changes. Moving one event to another day
+changes only that event. A repeating event keeps to the clock of its own time
+zone, so a meeting at 10:00 in Madrid stays at 10:00 there when the clocks
+change, wherever you are.
 The Files view browses JMAP and WebDAV storage, searches mail attachments, keeps
 files offline, and previews PDFs, images and text.
 [Contacts and CardDAV](carddav-contacts.md) describes how contacts are stored
@@ -925,14 +1050,18 @@ brings it back to the top. Choose **Snooze…** in a message's menu or the mail
 list's, also for several checked conversations at once, and pick **Later
 today** (in the evening, offered until 5 PM), **Tomorrow** or **Next week**
 (in the morning), **This weekend** (Saturday morning), or a date and time of
-your own. Snoozed conversations wait in **Snoozed** in the sidebar, each with
-the time it comes back, and **Unsnooze** there brings one back at once.
+your own. A notice says when they come back. Snoozed conversations wait in
+**Snoozed** in the sidebar, each with the time it comes back, and **Unsnooze**
+there brings one back at once. Snoozed shows while it holds a conversation,
+unless you [choose otherwise](#mailboxes-in-the-sidebar).
 
 ## Send later
 
 The clock beside **Send** in the composer schedules the message for
 **Tomorrow morning**, **Tomorrow afternoon**, **Monday morning**, or a date and
-time of your own. Scheduled messages wait in **Scheduled** in the sidebar.
+time of your own. Scheduled messages wait in **Scheduled** in the sidebar, which
+shows while it holds one unless you
+[choose otherwise](#mailboxes-in-the-sidebar).
 Open one to send it now, pick another time, or **Cancel send**, which makes it
 a draft again. Moving a scheduled message, or a conversation with one, to
 Trash cancels the send, so Flectar Mail asks first. **Undo** brings the mail
@@ -942,9 +1071,9 @@ Deleting a scheduled message for good, also by emptying Trash, cancels its
 send. A message that is being sent can't be deleted until it has gone out.
 
 The device you scheduled a message on sends it at its time, as long as
-Flectar Mail runs there. With **Keep running in system tray** (**Keep running
-in the background** where there is no tray) in Settings → General, closing
-the window keeps it running. If Flectar Mail isn't running at the time, the
+Flectar Mail runs there. With **Minimize to tray on close** (**Keep running in
+the background** in the Flatpak) in Settings → General → System integration,
+closing the window keeps it running. If Flectar Mail isn't running at the time, the
 message goes out as soon as it starts again. A JMAP server that holds
 scheduled mail itself, in a Scheduled mailbox, sends the message even with
 all your devices off.
@@ -1151,7 +1280,10 @@ with web and email addresses as links. Click one, or reach it with Tab and
 press Enter. **Join meeting** opens the event's online meeting, which comes
 from the conference link its calendar gives or from a link to a meeting
 service such as Zoom, Google Meet, Microsoft Teams, Webex or Yandex Telemost.
-An event's own web page shows under **Link**.
+An event's own web page shows under **Link**. One meeting of a repeating series
+changed on its own, such as one moved to another room or given another meeting
+link, shows its own title, place and link in its details and its reminder, and
+**Join** opens that link.
 
 ## Translation
 
@@ -1357,7 +1489,8 @@ stays in the system keyring. Names and addresses you list skip the proxy, and
 servers on this computer, such as a mail bridge, never use it.
 
 Each account can follow the app's choice, connect without a proxy, or use a
-proxy of its own, which its calendars, contacts and files follow too.
+proxy of its own, which its calendars, contacts and files follow too. A shared
+mailbox you add starts with the choice of the Outlook account it opens with.
 
 With a proxy in use, every connection goes through it, from mail, calendars,
 contacts, files and signing in to pictures in messages, sender icons,

@@ -22,6 +22,7 @@
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/downloads/flectar/mail/total?style=flat&label=downloads&color=16a34a" alt="Downloads de todas as versões"></a>
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/v/release/flectar/mail?display_name=tag&include_prereleases&sort=semver&style=flat&label=release&color=0ea5e9" alt="Última versão"></a>
     <a href="https://translate.flectar.com/engage/flectar-mail/"><img src="https://translate.flectar.com/widget/flectar-mail/svg-badge.svg" alt="Status da tradução"></a>
+    <a href="https://discord.gg/Jk5TUhwdUx"><img src="https://img.shields.io/badge/chat-Discord-5865f2?style=flat&logo=discord&labelColor=white" alt="Chat no Discord"></a>
   </p>
   <p>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.95%2B-dea584?style=flat" alt="Linguagem: Rust 1.95+"></a>
@@ -302,7 +303,7 @@ O Flectar Mail renderiza os e-mails com o [Blitz](https://github.com/DioxusLabs/
 
 ## 📥 Baixe o Flectar Mail
 
-O Flectar Mail está em desenvolvimento e ainda não é estável. As versões de teste são publicadas em [GitHub Releases](https://github.com/flectar/mail/releases).
+O Flectar Mail está em desenvolvimento e ainda não é estável. As versões de teste são publicadas em [GitHub Releases](https://github.com/flectar/mail/releases/latest).
 
 > [!WARNING]
 > **A verificação OAuth do Google exige uma avaliação anual de segurança CASA.** O Flectar é um projeto comunitário de código aberto, então essa avaliação depende do apoio de patrocinadores. Até que a verificação necessária seja financiada e concluída, não será possível oferecer uma versão estável com OAuth do Gmail configurado por padrão. Para ajudar a disponibilizar o login integrado do Gmail, [patrocine o Flectar](https://github.com/sponsors/flectar).
@@ -316,7 +317,7 @@ O Flectar Mail está em desenvolvimento e ainda não é estável. As versões de
 | iOS 17+ (iPhone e iPad) | `.ipa` sem assinatura | Instale com AltStore, SideStore ou Sideloadly usando seu ID Apple. |
 | HarmonyOS e OpenHarmony | [Adaptação comunitária](../../platform/ohos/README.md) de [springmin](https://github.com/springmin) | Não faz parte dos lançamentos no GitHub; compile a partir do código-fonte. |
 
-Compilações sem chaves de aplicativo OAuth mantêm o login do Gmail e Outlook desativado. Use a engrenagem de **Configurações de login** na tela de boas-vindas para adicionar seu próprio registro de aplicativo do Google ou da Microsoft, ou conecte uma conta IMAP, POP3 ou JMAP.
+Compilações sem chaves de aplicativo OAuth mantêm o login do Gmail e Outlook desativado. Use a engrenagem de **Configurações de login** na tela de boas-vindas para adicionar seu próprio registro de aplicativo do Google ou da Microsoft, ou conecte uma conta IMAP, POP3 ou JMAP. No Android, o login do Gmail pelo seu próprio projeto do Google precisa de uma cópia do aplicativo assinada com a sua própria chave, como explica o [guia de instalação](../install.md#using-your-own-google-cloud-project).
 
 O [guia de instalação](../install.md) aborda os comandos de instalação, o chaveiro e o portal do desktop no Linux, observações sobre Flatpak e RPM, a verificação de downloads, a assinatura do Android, a instalação no iOS e a compilação a partir do código-fonte com `cargo run --bin flectar-mail`.
 
@@ -329,6 +330,7 @@ O [guia de instalação](../install.md) aborda os comandos de instalação, o ch
 | 🔒 **Segurança** | Relate vulnerabilidades de forma privada, conforme descrito em [SECURITY.md](../../SECURITY.md), e não publique os detalhes em issues públicas. |
 | 🌐 **Código aberto** | Um único aplicativo de código aberto, sem uma edição comunitária separada, licenciado sob a [GNU Affero General Public License v3](../../LICENSE). A [visão geral do licenciamento](../../LICENSING.md) traz os detalhes práticos. |
 | 🛠️ **Contribuir** | O [CONTRIBUTING.md](../../CONTRIBUTING.md) explica como ajudar a construir o projeto. |
+| 💬 **Chat** | Tire dúvidas, compartilhe ideias e converse com a equipe de desenvolvimento e a comunidade no [Discord](https://discord.gg/Jk5TUhwdUx). |
 
 ## 🫡 Agradecimentos
 

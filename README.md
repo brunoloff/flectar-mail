@@ -22,6 +22,7 @@
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/downloads/flectar/mail/total?style=flat&label=downloads&color=16a34a" alt="Downloads across all releases"></a>
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/v/release/flectar/mail?display_name=tag&include_prereleases&sort=semver&style=flat&label=release&color=0ea5e9" alt="Latest release"></a>
     <a href="https://translate.flectar.com/engage/flectar-mail/"><img src="https://translate.flectar.com/widget/flectar-mail/svg-badge.svg" alt="Translation status"></a>
+    <a href="https://discord.gg/Jk5TUhwdUx"><img src="https://img.shields.io/badge/chat-Discord-5865f2?style=flat&logo=discord&labelColor=white" alt="Chat on Discord"></a>
   </p>
   <p>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.95%2B-dea584?style=flat" alt="Language: Rust 1.95+"></a>
@@ -319,7 +320,7 @@ WebView. If a message renders incorrectly, please
 ## 📥 Get Flectar Mail
 
 Flectar Mail is in development and not yet stable. Preview builds are on
-[GitHub Releases](https://github.com/flectar/mail/releases).
+[GitHub Releases](https://github.com/flectar/mail/releases/latest).
 
 > [!WARNING]
 > **Google OAuth verification requires an annual CASA security assessment.**
@@ -340,7 +341,10 @@ Flectar Mail is in development and not yet stable. Preview builds are on
 
 Builds without OAuth app keys keep Gmail and Outlook sign-in disabled. Use the
 **Sign-in settings** cog on the welcome screen to add your own Google or
-Microsoft app registration, or connect an IMAP, POP3, or JMAP account.
+Microsoft app registration, or connect an IMAP, POP3, or JMAP account. On
+Android, Gmail sign-in through your own Google project needs a copy of the app
+signed with your own key, as the
+[installation guide](docs/install.md#using-your-own-google-cloud-project) describes.
 
 The [installation guide](docs/install.md) covers install commands, the Linux
 keyring and desktop portal, Flatpak and RPM notes, verifying downloads, Android
@@ -356,6 +360,7 @@ signing, iOS sideloading, and building from source with
 | 🔒 **Security** | Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), and keep their details out of public issues. |
 | 🌐 **Open source** | One open-source application with no separate community edition, licensed under the [GNU Affero General Public License v3](LICENSE). The [licensing overview](LICENSING.md) has the practical details. |
 | 🛠️ **Contribute** | [CONTRIBUTING.md](CONTRIBUTING.md) explains how to help shape the project. |
+| 💬 **Chat** | Ask questions, share ideas, and talk with the developers and the community on [Discord](https://discord.gg/Jk5TUhwdUx). |
 
 ## 🫡 Acknowledgements
 

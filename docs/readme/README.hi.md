@@ -22,6 +22,7 @@
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/downloads/flectar/mail/total?style=flat&label=downloads&color=16a34a" alt="सभी रिलीज़ के डाउनलोड"></a>
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/v/release/flectar/mail?display_name=tag&include_prereleases&sort=semver&style=flat&label=release&color=0ea5e9" alt="नवीनतम रिलीज़"></a>
     <a href="https://translate.flectar.com/engage/flectar-mail/"><img src="https://translate.flectar.com/widget/flectar-mail/svg-badge.svg" alt="अनुवाद की स्थिति"></a>
+    <a href="https://discord.gg/Jk5TUhwdUx"><img src="https://img.shields.io/badge/chat-Discord-5865f2?style=flat&logo=discord&labelColor=white" alt="Discord पर चैट"></a>
   </p>
   <p>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.95%2B-dea584?style=flat" alt="भाषा: Rust 1.95+"></a>
@@ -302,7 +303,7 @@ Flectar Mail ब्राउज़र या WebView जोड़ने के �
 
 ## 📥 Flectar Mail पाएँ
 
-Flectar Mail अभी विकास में है और स्थिर नहीं है। प्रीव्यू बिल्ड [GitHub Releases](https://github.com/flectar/mail/releases) पर उपलब्ध हैं।
+Flectar Mail अभी विकास में है और स्थिर नहीं है। प्रीव्यू बिल्ड [GitHub Releases](https://github.com/flectar/mail/releases/latest) पर उपलब्ध हैं।
 
 > [!WARNING]
 > **Google OAuth सत्यापन के लिए हर साल CASA सुरक्षा मूल्यांकन ज़रूरी है।** Flectar एक सामुदायिक ओपन-सोर्स परियोजना है, इसलिए यह मूल्यांकन प्रायोजकों के सहयोग पर निर्भर करता है। जब तक आवश्यक सत्यापन के लिए धन नहीं मिलता और वह पूरा नहीं होता, डिफ़ॉल्ट रूप से कॉन्फ़िगर किए गए Gmail OAuth वाली स्थिर रिलीज़ संभव नहीं होगी। अंतर्निहित Gmail साइन-इन उपलब्ध कराने में मदद के लिए [Flectar को प्रायोजित करें](https://github.com/sponsors/flectar)।
@@ -316,7 +317,7 @@ Flectar Mail अभी विकास में है और स्थिर �
 | iOS 17+ (iPhone और iPad) | बिना हस्ताक्षर वाली `.ipa` | AltStore, SideStore या Sideloadly और अपनी Apple ID से साइडलोड करें। |
 | HarmonyOS और OpenHarmony | [springmin](https://github.com/springmin) का [सामुदायिक पोर्ट](../../platform/ohos/README.md) | GitHub रिलीज़ में शामिल नहीं है; इसे स्रोत कोड से बनाएँ। |
 
-OAuth ऐप कुंजियों के बिना बने बिल्ड में Gmail और Outlook साइन-इन बंद रहता है। स्वागत स्क्रीन पर **साइन-इन सेटिंग्स** के गियर आइकन से अपना Google या Microsoft ऐप पंजीकरण जोड़ें, या IMAP, POP3 अथवा JMAP खाता कनेक्ट करें।
+OAuth ऐप कुंजियों के बिना बने बिल्ड में Gmail और Outlook साइन-इन बंद रहता है। स्वागत स्क्रीन पर **साइन-इन सेटिंग्स** के गियर आइकन से अपना Google या Microsoft ऐप पंजीकरण जोड़ें, या IMAP, POP3 अथवा JMAP खाता कनेक्ट करें। Android पर अपने Google प्रोजेक्ट से Gmail साइन-इन के लिए ऐप की ऐसी कॉपी चाहिए जिस पर आपकी अपनी कुंजी से हस्ताक्षर हो, जैसा [इंस्टॉलेशन गाइड](../install.md#using-your-own-google-cloud-project) में बताया गया है।
 
 [इंस्टॉलेशन गाइड](../install.md) में इंस्टॉल करने के कमांड, Linux कीरिंग और डेस्कटॉप पोर्टल, Flatpak और RPM से जुड़ी बातें, डाउनलोड का सत्यापन, Android हस्ताक्षर, iOS पर साइडलोडिंग और `cargo run --bin flectar-mail` के ज़रिए स्रोत कोड से बिल्ड करना शामिल हैं।
 
@@ -329,6 +330,7 @@ OAuth ऐप कुंजियों के बिना बने बिल्
 | 🔒 **सुरक्षा** | सुरक्षा कमज़ोरियों की रिपोर्ट [SECURITY.md](../../SECURITY.md) में बताए गए तरीके से निजी रूप से करें, और उनका विवरण सार्वजनिक इश्यू में न दें। |
 | 🌐 **ओपन सोर्स** | Flectar Mail एक ही ओपन-सोर्स ऐप है, जिसका कोई अलग कम्युनिटी संस्करण नहीं है, और यह [GNU Affero General Public License v3](../../LICENSE) के अंतर्गत है। व्यावहारिक जानकारी के लिए [लाइसेंस का अवलोकन](../../LICENSING.md) पढ़ें। |
 | 🛠️ **योगदान दें** | परियोजना को आकार देने में कैसे मदद करें, यह [CONTRIBUTING.md](../../CONTRIBUTING.md) में बताया गया है। |
+| 💬 **बातचीत करें** | [Discord](https://discord.gg/Jk5TUhwdUx) पर सवाल पूछें, अपने विचार साझा करें और डेवलपर टीम तथा समुदाय से जुड़ें। |
 
 ## 🫡 आभार
 

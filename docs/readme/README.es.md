@@ -22,6 +22,7 @@
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/downloads/flectar/mail/total?style=flat&label=downloads&color=16a34a" alt="Descargas de todas las versiones"></a>
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/v/release/flectar/mail?display_name=tag&include_prereleases&sort=semver&style=flat&label=release&color=0ea5e9" alt="Última versión"></a>
     <a href="https://translate.flectar.com/engage/flectar-mail/"><img src="https://translate.flectar.com/widget/flectar-mail/svg-badge.svg" alt="Estado de la traducción"></a>
+    <a href="https://discord.gg/Jk5TUhwdUx"><img src="https://img.shields.io/badge/chat-Discord-5865f2?style=flat&logo=discord&labelColor=white" alt="Chat en Discord"></a>
   </p>
   <p>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.95%2B-dea584?style=flat" alt="Lenguaje: Rust 1.95+"></a>
@@ -320,7 +321,7 @@ sobre [el renderizador y las opciones de CPU y GPU](../features.md#html-renderin
 ## 📥 Consigue Flectar Mail
 
 Flectar Mail está en desarrollo y todavía no es estable. Las versiones de prueba
-se publican en [GitHub Releases](https://github.com/flectar/mail/releases).
+se publican en [GitHub Releases](https://github.com/flectar/mail/releases/latest).
 
 > [!WARNING]
 > **La verificación OAuth de Google requiere una evaluación de seguridad CASA
@@ -343,7 +344,10 @@ se publican en [GitHub Releases](https://github.com/flectar/mail/releases).
 Las compilaciones sin claves de aplicación OAuth mantienen desactivado el
 inicio de sesión en Gmail y Outlook. Usa el engranaje de **Ajustes de inicio
 de sesión** de la pantalla de bienvenida para añadir tu propio registro de
-aplicación de Google o Microsoft, o conecta una cuenta IMAP, POP3 o JMAP.
+aplicación de Google o Microsoft, o conecta una cuenta IMAP, POP3 o JMAP. En
+Android, iniciar sesión en Gmail con tu propio proyecto de Google requiere una
+copia de la app firmada con tu propia clave, como explica la
+[guía de instalación](../install.md#using-your-own-google-cloud-project).
 
 La [guía de instalación](../install.md) explica los comandos de instalación, el
 llavero y el portal del escritorio en Linux, las notas sobre Flatpak y RPM, cómo
@@ -359,6 +363,7 @@ compilar desde el código fuente con `cargo run --bin flectar-mail`.
 | 🔒 **Seguridad** | Informa de las vulnerabilidades de forma privada como se indica en [SECURITY.md](../../SECURITY.md) y no publiques sus detalles en informes de problemas públicos. |
 | 🌐 **Código abierto** | Una única aplicación de código abierto, sin una edición comunitaria separada, distribuida bajo la [Licencia Pública General Affero de GNU v3](../../LICENSE). La [descripción de las licencias](../../LICENSING.md) recoge los detalles prácticos. |
 | 🛠️ **Contribuir** | [CONTRIBUTING.md](../../CONTRIBUTING.md) explica cómo ayudar a dar forma al proyecto. |
+| 💬 **Chat** | Haz preguntas, comparte ideas y conversa con el equipo de desarrollo y la comunidad en [Discord](https://discord.gg/Jk5TUhwdUx). |
 
 ## 🫡 Agradecimientos
 

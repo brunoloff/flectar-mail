@@ -45,6 +45,9 @@ const MAX_WARM_START_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_WARM_START_ACCOUNTS: usize = 64;
 const MAX_WARM_START_MESSAGES: usize = 25;
 const MAX_WARM_START_MAILBOXES: usize = 512;
+/// Each account's built-in mailboxes that hold mail.
+const MAX_WARM_START_NON_EMPTY: usize =
+    MAX_WARM_START_ACCOUNTS * flectar_mail_core::models::SidebarView::ALL.len();
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct WarmStartMessage {
@@ -133,6 +136,7 @@ impl From<WarmStartMessage> for mail::MailMessage {
             send_at: None,
             send_error: None,
             send_uncertain: false,
+            send_waiting: false,
             reply_reminder_at: None,
             reply_reminder_due: false,
             to: String::new(),
@@ -310,6 +314,11 @@ pub(crate) struct WarmStartSnapshot {
     pub(crate) messages: Vec<WarmStartMessage>,
     pub(crate) mailboxes: Vec<WarmStartMailbox>,
     pub(crate) unified_mailboxes: Vec<WarmStartMailbox>,
+    /// The built-in mailboxes that held mail, by account and
+    /// `SidebarView::id`, so the sidebar shows those that show only while
+    /// they hold mail at once (#665).
+    #[serde(default)]
+    pub(crate) non_empty_views: Vec<(i64, String)>,
 }
 
 pub(crate) struct WarmStartProjection<'a> {
@@ -323,6 +332,7 @@ pub(crate) struct WarmStartProjection<'a> {
     pub(crate) messages: &'a [mail::MailMessage],
     pub(crate) mailboxes: &'a [mail::MailboxEntry],
     pub(crate) unified_mailboxes: &'a [mail::MailboxEntry],
+    pub(crate) non_empty_views: &'a crate::sidebar_views::NonEmptyViews,
 }
 
 impl WarmStartSnapshot {
@@ -369,6 +379,13 @@ impl WarmStartSnapshot {
                 .take(MAX_WARM_START_MAILBOXES)
                 .map(WarmStartMailbox::from)
                 .collect(),
+            non_empty_views: projection
+                .non_empty_views
+                .saved()
+                .into_iter()
+                .filter(|(account_id, _)| connected(*account_id))
+                .take(MAX_WARM_START_NON_EMPTY)
+                .collect(),
         }
     }
 
@@ -379,6 +396,7 @@ impl WarmStartSnapshot {
             && self.messages.len() <= MAX_WARM_START_MESSAGES
             && self.mailboxes.len() <= MAX_WARM_START_MAILBOXES
             && self.unified_mailboxes.len() <= MAX_WARM_START_MAILBOXES
+            && self.non_empty_views.len() <= MAX_WARM_START_NON_EMPTY
     }
 }
 
@@ -445,6 +463,8 @@ pub(crate) fn apply_warm_start_snapshot(
             .into_iter()
             .map(MailboxEntry::from)
             .collect();
+        state.non_empty_views =
+            crate::sidebar_views::NonEmptyViews::from_saved(&snapshot.non_empty_views);
         state.preview_closed = true;
     }
     // The mailbox is a conditional element keyed on Slint's account model.
@@ -631,6 +651,8 @@ pub(crate) struct PendingCoreUpdates {
     pub(crate) action_error: Option<String>,
     /// A send ended without the mail server confirming it.
     pub(crate) send_uncertain: bool,
+    /// A send was tried, so the Scheduled view shows how it went.
+    pub(crate) send_tried: bool,
     /// What became of the latest mail copied or moved to other accounts.
     pub(crate) transfers: Option<TransferReport>,
     /// A sync counted older unread mail only on the server again.
@@ -854,18 +876,31 @@ pub(crate) fn spawn_core_event_listener(
                     error: Some(error),
                     ..
                 }) if state == "failed" => {
-                    pending
+                    let mut pending = pending
                         .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .action_error = Some(error);
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    pending.action_error = Some(error);
+                    pending.send_tried = true;
                     true
                 }
                 // A send the mail server may have taken without saying so.
                 Ok(CoreEvent::ActionState { state, .. }) if state == "uncertain" => {
+                    let mut pending = pending
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    pending.send_uncertain = true;
+                    pending.send_tried = true;
+                    true
+                }
+                // An action waits to be tried again, as a send after a
+                // sign-in the server refused.
+                Ok(CoreEvent::ActionState { state, .. })
+                    if state == "paused" || state == "retrying" =>
+                {
                     pending
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .send_uncertain = true;
+                        .send_tried = true;
                     true
                 }
                 Ok(CoreEvent::TransfersFinished(report)) => {
@@ -977,8 +1012,28 @@ pub(crate) fn spawn_core_event_listener(
 
 pub(crate) fn refresh_oauth_availability(app: &AppWindow) {
     use flectar_mail_core::{models::Provider, oauth::providers::resolve_credentials};
-    app.set_google_oauth_available(resolve_credentials(Provider::Gmail).is_ok());
+    app.set_google_oauth_available(crate::platform::google_sign_in_available());
     app.set_microsoft_oauth_available(resolve_credentials(Provider::Microsoft).is_ok());
+}
+
+/// Whether the user saved their own app keys here. A Google client ID counts
+/// only where Google sign-in uses one, which isn't where Google picks the
+/// project from the app's signing key.
+pub(crate) fn custom_oauth_configured(google_client_id: &str, ms_client_id: &str) -> bool {
+    let google = crate::platform::app_signing().is_none() && !google_client_id.trim().is_empty();
+    google || !ms_client_id.trim().is_empty()
+}
+
+/// What Sign-in settings show of the key that signed this copy.
+pub(crate) fn show_app_signing(app: &AppWindow) {
+    let Some(signing) = crate::platform::app_signing() else {
+        return;
+    };
+    let global = app.global::<crate::AndroidSigning>();
+    global.set_flectar_key(signing.flectar_key);
+    global.set_sha1(signing.sha1.as_str().into());
+    global.set_sha1_shown(signing.sha1_shown().into());
+    global.set_microsoft_hash(signing.microsoft_hash.as_str().into());
 }
 
 /// How messages show when they open, and how plain text looks (#544).
@@ -986,6 +1041,12 @@ pub(crate) fn apply_reading(app: &AppWindow, settings: &Settings) {
     app.set_message_view(settings.message_view.as_str().into());
     app.set_plain_text_fixed_width(settings.plain_text_fixed_width);
     crate::plain_text_view::apply_settings(settings.message_view, settings.plain_text_fixed_width);
+}
+
+/// The saved tray choices, which the tray icon follows.
+pub(crate) fn apply_tray(app: &AppWindow, settings: &Settings) {
+    crate::window_controller::TrayPreferences::saved(settings).show(app);
+    app.set_integrations_available(!cfg!(mobile));
 }
 
 pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
@@ -1005,9 +1066,10 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     refresh_oauth_availability(app);
     app.set_time_format(settings.time_format.as_str().into());
     crate::apply_language(app, &settings.language);
-    app.set_custom_oauth_configured(
-        !settings.google_client_id.trim().is_empty() || !settings.ms_client_id.trim().is_empty(),
-    );
+    app.set_custom_oauth_configured(custom_oauth_configured(
+        &settings.google_client_id,
+        &settings.ms_client_id,
+    ));
     app.set_google_client_id(settings.google_client_id.clone().into());
     app.set_google_client_secret(settings.google_client_secret.clone().into());
     app.set_ms_client_id(settings.ms_client_id.clone().into());
@@ -1041,7 +1103,7 @@ pub(crate) fn apply_settings(app: &AppWindow, settings: &Settings) {
     );
     crate::spelling::apply_to_window(app);
     app.set_suggest_learned_contacts(settings.suggest_learned_contacts);
-    app.set_close_to_tray(settings.close_to_tray && !cfg!(mobile));
+    apply_tray(app, settings);
     crate::window_chrome::apply_preference(
         app,
         crate::window_chrome::WindowFrame::parse(&settings.window_frame),
@@ -1272,6 +1334,7 @@ mod warm_start_tests {
             messages: &[message()],
             mailboxes: &mailboxes,
             unified_mailboxes: &[],
+            non_empty_views: &Default::default(),
         })
     }
 
@@ -1447,6 +1510,7 @@ mod warm_start_tests {
             send_at: None,
             send_error: None,
             send_uncertain: false,
+            send_waiting: false,
             reply_reminder_at: None,
             reply_reminder_due: false,
             to: "secret-recipient@example.com".into(),
@@ -1481,6 +1545,7 @@ mod warm_start_tests {
                 mime_type: Some("application/pdf".into()),
                 size: Some(42),
                 is_inline: false,
+                in_body: false,
             }),
             attachment_total: 1,
         }
@@ -1530,6 +1595,7 @@ mod warm_start_tests {
             messages: &messages,
             mailboxes: &mailboxes,
             unified_mailboxes: &[],
+            non_empty_views: &Default::default(),
         });
 
         write_warm_start_snapshot(&path, &snapshot).await.unwrap();
@@ -1610,6 +1676,7 @@ mod warm_start_tests {
             messages: &messages,
             mailboxes: &mailboxes,
             unified_mailboxes: &[],
+            non_empty_views: &Default::default(),
         });
 
         assert_eq!(snapshot.messages.len(), MAX_WARM_START_MESSAGES);

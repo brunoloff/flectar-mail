@@ -1425,6 +1425,14 @@ for name in ("FlectarMail", "Frameworks/PDFium.framework/PDFium"):
             self.assertIn("not signed with the hardened runtime", result.stderr)
             self.assertNotIn("test-pdf-preview", calls.read_text())
 
+    def test_macos_app_quarantines_the_files_it_creates(self):
+        # Gatekeeper only checks files that carry the quarantine attribute, so
+        # macOS has to quarantine what the app saves: attachments, files from
+        # the server and exports. Read the plist as package-macos.sh writes it.
+        template = (SCRIPTS.parent / "platform/macos/Info.plist.in").read_text()
+        info = plistlib.loads(template.replace("@VERSION@", "0.1.0").encode())
+        self.assertIs(info.get("LSFileQuarantineEnabled"), True)
+
     @staticmethod
     def write_ios_ipa(path, version, **changes):
         """A minimal IPA of `version`, as scripts/package-ios.sh stamps it."""
@@ -1544,14 +1552,13 @@ for name in ("FlectarMail", "Frameworks/PDFium.framework/PDFium"):
             # Each download comes from its own architecture's artifact.
             for download, name in (
                 ("flectar-mail-0.1.0-beta.1-linux-x64.AppImage", names[0]),
+                ("flectar-mail-0.1.0-beta.1-linux-x64.deb", names[1]),
                 ("flectar-mail-0.1.0-beta.1-linux-arm64.AppImage", names[2]),
+                ("flectar-mail-0.1.0-beta.1-linux-arm64.deb", names[3]),
                 ("flectar-mail-0.1.0-beta.1-linux-x64.rpm", names[4]),
                 ("flectar-mail-0.1.0-beta.1-linux-arm64.rpm", names[5]),
                 ("flectar-mail-0.1.0-beta.1-linux-x64.flatpak", names[6]),
                 ("flectar-mail-0.1.0-beta.1-linux-arm64.flatpak", names[7]),
-                # GitHub must not rewrite a download name after we checksum it.
-                ("flectar-mail_0.1.0.beta.1_amd64.deb", names[1]),
-                ("flectar-mail_0.1.0.beta.1_arm64.deb", names[3]),
                 ("flectar-mail-0.1.0-beta.1-windows-arm64.zip", names[10]),
                 ("flectar-mail-0.1.0-beta.1-windows-arm64-setup.exe", names[11]),
             ):
@@ -1600,8 +1607,8 @@ for name in ("FlectarMail", "Frameworks/PDFium.framework/PDFium"):
             stable_dist = root / "stable"
             prepare(source, stable_dist, "0.1.0", "flectar/mail", "2026-11-20T10:00:00Z")
             self.assertEqual(len(list(stable_dist.iterdir())), 20)
-            self.assertTrue((stable_dist / "flectar-mail_0.1.0_amd64.deb").is_file())
-            self.assertTrue((stable_dist / "flectar-mail_0.1.0_arm64.deb").is_file())
+            self.assertTrue((stable_dist / "flectar-mail-0.1.0-linux-x64.deb").is_file())
+            self.assertTrue((stable_dist / "flectar-mail-0.1.0-linux-arm64.deb").is_file())
             self.assertTrue((stable_dist / "flectar-mail-0.1.0-android-arm64.apk").is_file())
             missing.unlink()
             with self.assertRaises(ValueError):
@@ -1615,6 +1622,7 @@ for name in ("FlectarMail", "Frameworks/PDFium.framework/PDFium"):
         self.assertIn("Apple silicon and Intel", release_assets.release_notes("0.1.0-beta.1"))
         self.assertIn("Linux and Windows on x64 and arm64", release_assets.release_notes("0.1.0-beta.1"))
         self.assertIn("-linux-arm64.rpm", release_assets.release_notes("0.1.0-beta.1"))
+        self.assertIn("sudo apt install ./flectar-mail-0.1.0-beta.1-linux-x64.deb", release_assets.release_notes("0.1.0-beta.1"))
         self.assertIn("Sideload it with AltStore", release_assets.release_notes("0.1.0-beta.1"))
         self.assertIn(ios_release.source_address("flectar/mail"), release_assets.release_notes("0.1.0-beta.1"))
 

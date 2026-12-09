@@ -22,6 +22,7 @@
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/downloads/flectar/mail/total?style=flat&label=downloads&color=16a34a" alt="التنزيلات عبر جميع الإصدارات"></a>
     <a href="https://github.com/flectar/mail/releases"><img src="https://img.shields.io/github/v/release/flectar/mail?display_name=tag&include_prereleases&sort=semver&style=flat&label=release&color=0ea5e9" alt="أحدث إصدار"></a>
     <a href="https://translate.flectar.com/engage/flectar-mail/"><img src="https://translate.flectar.com/widget/flectar-mail/svg-badge.svg" alt="حالة الترجمة"></a>
+    <a href="https://discord.gg/Jk5TUhwdUx"><img src="https://img.shields.io/badge/chat-Discord-5865f2?style=flat&logo=discord&labelColor=white" alt="الدردشة على Discord"></a>
   </p>
   <p>
     <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/language-Rust%201.95%2B-dea584?style=flat" alt="اللغة: Rust 1.95+"></a>
@@ -332,7 +333,7 @@
 
 ## 📥 احصل على Flectar Mail
 
-لا يزال Flectar Mail قيد التطوير ولم يصل إلى الاستقرار بعد. تتوفر نسخ المعاينة على [GitHub Releases](https://github.com/flectar/mail/releases).
+لا يزال Flectar Mail قيد التطوير ولم يصل إلى الاستقرار بعد. تتوفر نسخ المعاينة على [GitHub Releases](https://github.com/flectar/mail/releases/latest).
 
 > [!WARNING]
 > **يتطلب تحقق Google OAuth تقييمًا أمنيًا سنويًا من CASA.** Flectar مشروع مجتمعي مفتوح المصدر، لذا يعتمد إجراء هذا التقييم على دعم الرعاة. لن يكون إصدار مستقر مع Gmail OAuth مهيأ افتراضيًا ممكنًا قبل تمويل التحقق المطلوب وإتمامه. إذا أردت المساعدة في توفير تسجيل الدخول المدمج إلى Gmail، يرجى [رعاية Flectar](https://github.com/sponsors/flectar).
@@ -350,7 +351,7 @@
 
 </div>
 
-تُبقي النسخ المبنية دون مفاتيح تطبيق OAuth تسجيل الدخول إلى Gmail وOutlook معطلًا. استخدم ترس **إعدادات تسجيل الدخول** في شاشة الترحيب لإضافة تسجيل تطبيق Google أو Microsoft الخاص بك، أو اربط حساب IMAP أو POP3 أو JMAP.
+تُبقي النسخ المبنية دون مفاتيح تطبيق OAuth تسجيل الدخول إلى Gmail وOutlook معطلًا. استخدم ترس **إعدادات تسجيل الدخول** في شاشة الترحيب لإضافة تسجيل تطبيق Google أو Microsoft الخاص بك، أو اربط حساب IMAP أو POP3 أو JMAP. على Android، يتطلب تسجيل الدخول إلى Gmail عبر مشروع Google الخاص بك نسخةً من التطبيق موقّعة بمفتاحك الخاص، كما يشرح [دليل التثبيت](../install.md#using-your-own-google-cloud-project).
 
 يشرح [دليل التثبيت](../install.md) أوامر التثبيت، ومخزن المفاتيح وبوابة سطح المكتب على Linux، وملاحظات Flatpak وRPM، والتحقق من التنزيلات، وتوقيع Android، والتثبيت الجانبي على iOS، والبناء من المصدر باستخدام `cargo run --bin flectar-mail`.
 
@@ -365,6 +366,7 @@
 | 🔒 **الأمان** | للإبلاغ عن ثغرة بصورة خاصة، اتبع [SECURITY.md](../../SECURITY.md). يرجى عدم نشر تفاصيل الثغرات في البلاغات العامة. |
 | 🌐 **مفتوح المصدر** | Flectar Mail تطبيق واحد مفتوح المصدر، ولا توجد نسخة مجتمعية منفصلة. وهو مرخّص بموجب [GNU Affero General Public License v3](../../LICENSE). اقرأ [نظرة عامة على الترخيص](../../LICENSING.md) للتفاصيل العملية. |
 | 🛠️ **المساهمة** | راجع [CONTRIBUTING.md](../../CONTRIBUTING.md) للمساعدة في تطوير المشروع. |
+| 💬 **الدردشة** | اطرح أسئلتك، وشارك أفكارك، وتحدّث مع فريق التطوير والمجتمع عبر [Discord](https://discord.gg/Jk5TUhwdUx). |
 
 </div>
 

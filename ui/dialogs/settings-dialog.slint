@@ -8,6 +8,7 @@ import { InvitationSettings } from "../invitation-settings.slint";
 import { RendererSettings } from "../renderer-settings.slint";
 import { WindowChrome } from "../window-chrome.slint";
 import { DialogArea } from "../components/window-backdrop.slint";
+import { AndroidSigning } from "../android-signing.slint";
 import { AppIcon } from "../app-icon.slint";
 import { DefaultEmailApp } from "../default-email-app.slint";
 import { SystemNotifications } from "../system-notifications.slint";
@@ -33,7 +34,8 @@ import { CopyableDiagnostic } from "../components/copyable-diagnostic.slint";
 import { AccountDiscovery, AccountDiscoveryNotice, DavLookup, DavLookupNotice } from "../account-discovery.slint";
 import { FocusVisibleScope } from "../components/focus-visible-scope.slint";
 import { ProviderButton } from "../components/provider-button.slint";
-import { FormField, SettingsCard, SettingsLinkRow, SettingsNavItem, SettingsSelectRow, SettingsSwitchRow, SettingsTextRow, ShortcutRow, ShortcutSection } from "../components/settings-components.slint";
+import { FormField, SettingsCard, SettingsLinkRow, SettingsNavItem, SettingsSelectRow, SettingsSidebarViewRow, SettingsSwitchRow, SettingsTextRow, ShortcutRow, ShortcutSection } from "../components/settings-components.slint";
+import { SidebarViewsUi } from "../sidebar-views.slint";
 import { SidebarGroupLabel, SidebarSearch } from "../components/sidebar-controls.slint";
 import { SidebarStyle } from "../components/sidebar-row.slint";
 import { Shortcuts } from "../shortcuts.slint";
@@ -43,6 +45,7 @@ import { TabsUi } from "../components/workspace-navigation.slint";
 import { AccountProfilePicker, ProfileColorChoice, ProfileMemberChoice, ProfilePalette } from "../components/profile-controls.slint";
 import { FolderRoles, FolderRolesDialog } from "../folder-roles.slint";
 import { FolderVisibility, FoldersDialog } from "../folder-visibility.slint";
+import { SharedMailboxes, SharedMailboxDialog } from "../shared-mailboxes.slint";
 import { SenderPicker } from "../components/sender-picker.slint";
 import { RuntimeColorPicker, ThemeEditor } from "../components/theme-editor.slint";
 import { InterfaceText, TypeScale } from "../typography.slint";
@@ -464,6 +467,9 @@ export component SettingsDialog inherits Rectangle {
     // The account whose card shows its settings, one at a time; -1 for none.
     // The card of an only account always shows them.
     in-out property <int> open-account: -1;
+    // A work Outlook account to add a shared mailbox to as soon as its card
+    // shows, as the sidebar's Add shared mailbox asks.
+    in-out property <int> add-shared-account: -1;
     // The tab the open card shows: General, Signatures, Composing, OpenPGP
     // or Automatic replies. Cards are built again when the accounts change,
     // so it's kept here, and a card opens on General.
@@ -516,6 +522,13 @@ export component SettingsDialog inherits Rectangle {
     in-out property <bool> suggest_learned_contacts: true;
     in-out property <bool> remote-images-enabled: false;
     in-out property <bool> close_to_tray: false;
+    in-out property <bool> show_tray_icon: false;
+    in-out property <bool> start_minimized: false;
+    // The tray switches wait while the desktop is asked to let the app run
+    // in the background.
+    in property <bool> tray_busy: false;
+    // False where there is no system integration to set (phones).
+    in property <bool> integrations_available: true;
     in-out property <bool> launch_at_login: false;
     in property <bool> launch_at_login_available: false;
     // False where closing to the background shows no tray icon (the Flatpak):
@@ -577,6 +590,10 @@ export component SettingsDialog inherits Rectangle {
     in-out property <bool> custom_oauth_open: false;
     in-out property <bool> account_form_open: false;
     private property <bool> account_editing: false;
+    // An edit left without a password keeps the saved one, unless the
+    // account has to sign in again: its server refused that password, or
+    // this device has none yet, as after a restore.
+    private property <bool> keeps_account_password: false;
     private property <bool> show_account_status: false;
     in-out property <bool> delete_data_confirmation: false;
     in-out property <bool> delete_account_confirmation: false;
@@ -584,6 +601,8 @@ export component SettingsDialog inherits Rectangle {
     in-out property <string> delete_account_name: "";
     // The account being removed keeps its mail only on this device (POP3).
     private property <bool> delete_account_device_mail: false;
+    // The shared mailboxes that go with the account.
+    private property <int> delete_account_shared_mailboxes: 0;
     private property <bool> delete_local_mail_confirmation: false;
     private property <bool> withdraw_privacy_confirmation: false;
     // Some account keeps its mail only on this device (POP3).
@@ -658,6 +677,8 @@ export component SettingsDialog inherits Rectangle {
     callback save_contact_discovery_settings(bool, bool, bool, bool);
     callback clear_contact_suggestions() -> bool;
     callback set_close_to_tray(bool);
+    callback set_show_tray_icon(bool);
+    callback set_start_minimized(bool);
     callback set_launch_at_login(bool);
     callback sync_mail();
     callback sync_account(int);
@@ -691,6 +712,9 @@ export component SettingsDialog inherits Rectangle {
     // Phones take app keys in Sign-in settings, which speaks of their own
     // kind of registration; desktops edit them in place.
     private property <bool> phone-app: AppIcon.platform == "android" || AppIcon.platform == "ios";
+    // A copy signed by Flectar on Android can't take Google keys, because
+    // Google picks the Cloud project from the signing key (see AndroidSigning).
+    private property <bool> google-keys-help: AppIcon.platform != "android" || !AndroidSigning.flectar-key;
     function configure-app-keys() {
         if root.phone-app {
             root.keys-for-account = -1;
@@ -765,6 +789,7 @@ export component SettingsDialog inherits Rectangle {
         || AccountMailPreferences.default-sender-picker-open
         || (root.folders-id >= 0 && root.folders-account.id == root.folders-id)
         || (root.folder-roles-id >= 0 && root.folder-roles-account.id == root.folder-roles-id)
+        || SharedMailboxes.account-id >= 0
         || root.delete_data_confirmation
         || root.withdraw_privacy_confirmation
         || root.delete_local_mail_confirmation
@@ -997,7 +1022,9 @@ export component SettingsDialog inherits Rectangle {
                 + " " + @tr("writing default text style font typeface text size")
                 + " " + @tr("send new messages from account sender address")
                 + " " + @tr("message list density compact comfortable rows preview lines")
+                + " " + @tr("sidebar mailboxes show hide more if not empty starred snoozed sent scheduled archive spam junk trash drafts")
                 + " " + @tr("mark read opened delay receipts")
+                + " " + @tr("system integration tray icon notification area close window minimized start automatically default email app mailto links")
             : section == "Accounts"
             ? @tr("accounts profiles personal work colors providers gmail outlook imap pop3 jmap caldav carddav mail history server oauth security signatures")
             : section == "Sync"
@@ -1184,7 +1211,7 @@ export component SettingsDialog inherits Rectangle {
     }
 
     private property <bool> account_form_valid: root.account_email != ""
-        && root.account_password != ""
+        && (root.account_password != "" || root.keeps_account_password)
         && AccountDiscovery.ready
         && (root.account_protocol == "jmap" || (
             root.incoming_host != ""
@@ -1218,6 +1245,7 @@ export component SettingsDialog inherits Rectangle {
                 || account.smtp_login != "automatic"
                 || account.smtp_username != "";
             root.account_password = "";
+            root.keeps_account_password = account.status != "needs_reauth";
             root.account_editing = true;
             root.show_account_status = false;
             root.account_form_open = true;
@@ -1238,6 +1266,7 @@ export component SettingsDialog inherits Rectangle {
         root.delete_account_id = account.id;
         root.delete_account_name = account.email;
         root.delete_account_device_mail = account.mail_protocol == "pop3";
+        root.delete_account_shared_mailboxes = account.shared_mailbox_count;
         root.delete_account_confirmation = true;
     }
 
@@ -1260,6 +1289,7 @@ export component SettingsDialog inherits Rectangle {
 
     function open_new_mail_account() {
         root.account_editing = false;
+        root.keeps_account_password = false;
         root.account_email = "";
         AccountDiscovery.state = "";
         AccountDiscovery.confirmed = false;
@@ -1344,6 +1374,17 @@ export component SettingsDialog inherits Rectangle {
         root.folder-roles-index = -1;
     }
 
+    function open-shared-mailbox(account: AccountRow) {
+        SharedMailboxes.address = "";
+        SharedMailboxes.error = "";
+        SharedMailboxes.account-email = account.email;
+        SharedMailboxes.account-id = account.id;
+    }
+
+    function close-shared-mailbox() {
+        SharedMailboxes.account-id = -1;
+    }
+
     function open-folders(account: AccountRow, index: int) {
         root.folders-id = account.id;
         root.folders-index = index;
@@ -1425,6 +1466,7 @@ export component SettingsDialog inherits Rectangle {
         || AccountMailPreferences.default-sender-picker-open
         || root.folders-id >= 0
         || root.folder-roles-id >= 0
+        || SharedMailboxes.account-id >= 0
         || root.delete_data_confirmation
         || root.withdraw_privacy_confirmation
         || root.delete_local_mail_confirmation
@@ -1756,6 +1798,38 @@ export component SettingsDialog inherits Rectangle {
                                             name: @tr("Minimal"); minimal: true;
                                             selected: root.workspace_layout == "minimal";
                                             chosen => { root.workspace_layout = "minimal"; root.save_workspace_layout(root.workspace_layout); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // When the sidebar shows each built-in mailbox (#665).
+                            Rectangle {
+                                height: self.preferred-height;
+                                background: root.surface;
+                                border-radius: LayoutMetrics.corner-radius;
+                                border-width: 1px;
+                                border-color: root.border-subtle;
+                                VerticalBox {
+                                    padding-top: 15px;
+                                    padding-right: 20px;
+                                    padding-bottom: 11px;
+                                    padding-left: 20px;
+                                    spacing: 5px;
+                                    Text { text: @tr("Sidebar"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    Text {
+                                        text: @tr("Choose when the sidebar shows each mailbox, in every account. The Inbox always shows, and so does the mailbox you have open.");
+                                        color: root.faint-text;
+                                        font-size: TypeScale.caption;
+                                        wrap: word-wrap;
+                                    }
+                                    VerticalLayout {
+                                        for view in SidebarViewsUi.views : SettingsSidebarViewRow {
+                                            view: view;
+                                            compact: root.compact;
+                                            monochrome: root.monochrome_sidebar_icons;
+                                            title-color: root.body-text;
+                                            neutral-icon-color: root.secondary-text;
                                         }
                                     }
                                 }
@@ -2102,124 +2176,140 @@ export component SettingsDialog inherits Rectangle {
                                 }
                             }
 
-                            Rectangle {
-                                visible: !root.compact;
-                                height: root.compact ? 0px : 51px + tray-title.height + tray-description.height + tray-note.height;
+                            if root.integrations_available : Rectangle {
+                                height: self.preferred-height;
                                 background: root.surface;
                                 border-radius: LayoutMetrics.corner-radius;
                                 border-width: 1px;
                                 border-color: root.border-subtle;
-                                HorizontalBox {
+                                VerticalBox {
                                     padding-top: 18px;
                                     padding-right: 20px;
                                     padding-bottom: 18px;
                                     padding-left: 20px;
-                                    spacing: 16px;
-                                    VerticalBox {
-                                        spacing: 5px;
-                                        tray-title := Text { height: max(20px, self.preferred-height); text: root.tray_supported ? @tr("Keep running in system tray") : @tr("Keep running in the background"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; }
-                                        tray-description := Text { height: max(17px, self.preferred-height); text: @tr("Closing the window hides Flectar Mail while mail continues syncing."); color: root.faint-text; font-size: TypeScale.secondary; wrap: word-wrap; }
-                                        tray-note := Text { height: max(16px, self.preferred-height); text: root.tray_supported ? @tr("Disabled by default; Quit from the tray menu stops the app.") : @tr("Disabled by default; open Flectar Mail again to bring its window back."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
+                                    spacing: 7px;
+                                    Text { text: @tr("System integration"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; wrap: word-wrap; }
+                                    // The Flatpak has no tray icon.
+                                    if root.tray_supported : VerticalLayout {
+                                        spacing: 7px;
+                                        SettingsSwitchRow {
+                                            compact: root.compact;
+                                            title: @tr("Show tray icon");
+                                            description: @tr("Keeps a Flectar Mail icon in the system tray with the unread count.");
+                                            // Two-way, so the app can correct the switch after a toggle.
+                                            checked <=> root.show_tray_icon;
+                                            enabled: !root.tray_busy;
+                                            title-color: root.body-text;
+                                            description-color: root.faint-text;
+                                            toggled(checked) => { root.set_show_tray_icon(checked); }
+                                        }
+                                        Rectangle { height: 1px; background: root.border-subtle; }
                                     }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    Switch {
-                                        // Two-way, so the app can correct the switch after a toggle.
+                                    SettingsSwitchRow {
+                                        compact: root.compact;
+                                        title: root.tray_supported ? @tr("Minimize to tray on close") : @tr("Keep running in the background");
+                                        description: root.tray_supported
+                                            ? @tr("Closing the window hides Flectar Mail while mail continues syncing. Quit from the tray menu stops the app.")
+                                            : @tr("Closing the window hides Flectar Mail while mail continues syncing. Open Flectar Mail again to bring its window back.");
                                         checked <=> root.close_to_tray;
-                                        toggled => { root.set_close_to_tray(self.checked); }
+                                        enabled: !root.tray_busy;
+                                        title-color: root.body-text;
+                                        description-color: root.faint-text;
+                                        toggled(checked) => { root.set_close_to_tray(checked); }
+                                    }
+                                    if root.launch_at_login_available : VerticalLayout {
+                                        spacing: 7px;
+                                        Rectangle { height: 1px; background: root.border-subtle; }
+                                        SettingsSwitchRow {
+                                            compact: root.compact;
+                                            title: @tr("Start automatically");
+                                            description: @tr("Opens Flectar Mail when you sign in. It's also listed in your system's startup apps.");
+                                            checked <=> root.launch_at_login;
+                                            title-color: root.body-text;
+                                            description-color: root.faint-text;
+                                            toggled(checked) => { root.set_launch_at_login(checked); }
+                                        }
+                                        Rectangle { height: 1px; background: root.border-subtle; }
+                                        SettingsSwitchRow {
+                                            compact: root.compact;
+                                            title: root.tray_supported ? @tr("Start minimized to tray") : @tr("Start in the background");
+                                            description: @tr("When Flectar Mail starts automatically, its window stays closed while mail syncs. Opening it yourself always shows the window.");
+                                            checked <=> root.start_minimized;
+                                            // Only a start at sign-in stays in the tray; the
+                                            // choice is kept while that is off.
+                                            enabled: root.launch_at_login && !root.tray_busy;
+                                            title-color: root.body-text;
+                                            description-color: root.faint-text;
+                                            toggled(checked) => { root.set_start_minimized(checked); }
+                                        }
+                                    }
+                                    if DefaultEmailApp.status != "" : VerticalLayout {
+                                        spacing: 7px;
+                                        Rectangle { height: 1px; background: root.border-subtle; }
+                                        // Laid out as the switch rows are, with buttons for the switch.
+                                        HorizontalBox {
+                                            padding-top: 16px;
+                                            padding-left: 16px;
+                                            padding-bottom: 4px;
+                                            spacing: 16px;
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                min-width: 0px;
+                                                spacing: 2px;
+                                                Text {
+                                                    height: max(17px, self.preferred-height);
+                                                    text: @tr("Default email app");
+                                                    color: root.body-text;
+                                                    font-size: TypeScale.body;
+                                                    font-weight: 600;
+                                                    wrap: word-wrap;
+                                                }
+                                                Text {
+                                                    height: max(17px, self.preferred-height);
+                                                    text: DefaultEmailApp.status == "default" ? @tr("Email links in browsers and other apps open in Flectar Mail.")
+                                                        : DefaultEmailApp.status == "system-settings" ? @tr("To open email links from browsers and other apps here, choose Flectar Mail for email in your system's default apps.")
+                                                        : DefaultEmailApp.status == "not-installed" ? @tr("Add Flectar Mail to your applications menu to open email links from browsers and other apps here.")
+                                                        : @tr("Open email links from browsers and other apps in Flectar Mail.");
+                                                    color: root.faint-text;
+                                                    font-size: TypeScale.caption;
+                                                    wrap: word-wrap;
+                                                }
+                                                Text {
+                                                    height: max(17px, self.preferred-height);
+                                                    text: DefaultEmailApp.status == "not-default" && AppIcon.platform == "windows" ? @tr("Opens Default apps in Windows Settings, where you choose Flectar Mail.")
+                                                        : DefaultEmailApp.status == "not-default" && AppIcon.platform == "macos" ? @tr("macOS asks you to confirm the change.")
+                                                        : DefaultEmailApp.status == "not-installed" ? @tr("Run the AppImage with --integrate, or add it with your AppImage manager.")
+                                                        : @tr("Links fill in a new message for you to review; files are never attached from them.");
+                                                    color: root.faint-text;
+                                                    font-size: TypeScale.caption;
+                                                    wrap: word-wrap;
+                                                }
+                                            }
+                                            // The buttons share the width of the wider one.
+                                            VerticalLayout {
+                                                alignment: center;
+                                                spacing: make-default.visible && remove-registration.visible ? 8px : 0px;
+                                                make-default := Button {
+                                                    visible: DefaultEmailApp.status == "not-default";
+                                                    width: self.visible ? max(132px, self.content-width, remove-registration.visible ? remove-registration.content-width : 0px) : 0px;
+                                                    height: self.visible ? LayoutMetrics.small-control-height : 0px;
+                                                    text: @tr("Make default");
+                                                    enabled: !DefaultEmailApp.busy;
+                                                    clicked => { DefaultEmailApp.make-default(); }
+                                                }
+                                                remove-registration := Button {
+                                                    visible: DefaultEmailApp.removable;
+                                                    width: self.visible ? max(132px, self.content-width, make-default.visible ? make-default.content-width : 0px) : 0px;
+                                                    height: self.visible ? LayoutMetrics.small-control-height : 0px;
+                                                    text: @tr("Remove from Windows");
+                                                    enabled: !DefaultEmailApp.busy;
+                                                    clicked => { DefaultEmailApp.remove(); }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
-
-                            Rectangle {
-                                visible: !root.compact && root.launch_at_login_available;
-                                height: self.visible ? 51px + login-title.height + login-description.height + login-note.height : 0px;
-                                background: root.surface;
-                                border-radius: LayoutMetrics.corner-radius;
-                                border-width: 1px;
-                                border-color: root.border-subtle;
-                                HorizontalBox {
-                                    padding-top: 18px;
-                                    padding-right: 20px;
-                                    padding-bottom: 18px;
-                                    padding-left: 20px;
-                                    spacing: 16px;
-                                    VerticalBox {
-                                        spacing: 5px;
-                                        login-title := Text { height: max(20px, self.preferred-height); text: @tr("Start automatically"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; }
-                                        login-description := Text { height: max(17px, self.preferred-height); text: !root.close_to_tray ? @tr("Opens Flectar Mail when you sign in.") : root.tray_supported ? @tr("Starts Flectar Mail in the system tray when you sign in.") : @tr("Starts Flectar Mail in the background when you sign in."); color: root.faint-text; font-size: TypeScale.secondary; wrap: word-wrap; }
-                                        login-note := Text { height: max(16px, self.preferred-height); text: @tr("Disabled by default; also listed in your system's startup apps."); color: root.faint-text; font-size: TypeScale.caption; wrap: word-wrap; }
-                                    }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    Switch {
-                                        // Two-way, so the app can correct the switch after a toggle.
-                                        checked <=> root.launch_at_login;
-                                        toggled => { root.set_launch_at_login(self.checked); }
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                visible: !root.compact && DefaultEmailApp.status != "";
-                                height: self.visible ? 51px + mailto-title.height + mailto-description.height + mailto-note.height : 0px;
-                                background: root.surface;
-                                border-radius: LayoutMetrics.corner-radius;
-                                border-width: 1px;
-                                border-color: root.border-subtle;
-                                HorizontalBox {
-                                    padding-top: 18px;
-                                    padding-right: 20px;
-                                    padding-bottom: 18px;
-                                    padding-left: 20px;
-                                    spacing: 16px;
-                                    VerticalBox {
-                                        spacing: 5px;
-                                        mailto-title := Text { height: max(20px, self.preferred-height); text: @tr("Default email app"); color: root.heading; font-size: TypeScale.subtitle; font-weight: 700; }
-                                        mailto-description := Text {
-                                            height: max(17px, self.preferred-height);
-                                            text: DefaultEmailApp.status == "default" ? @tr("Email links in browsers and other apps open in Flectar Mail.")
-                                                : DefaultEmailApp.status == "system-settings" ? @tr("To open email links from browsers and other apps here, choose Flectar Mail for email in your system's default apps.")
-                                                : DefaultEmailApp.status == "not-installed" ? @tr("Add Flectar Mail to your applications menu to open email links from browsers and other apps here.")
-                                                : @tr("Open email links from browsers and other apps in Flectar Mail.");
-                                            color: root.faint-text;
-                                            font-size: TypeScale.secondary;
-                                            wrap: word-wrap;
-                                        }
-                                        mailto-note := Text {
-                                            height: max(16px, self.preferred-height);
-                                            text: DefaultEmailApp.status == "not-default" && AppIcon.platform == "windows" ? @tr("Opens Default apps in Windows Settings, where you choose Flectar Mail.")
-                                                : DefaultEmailApp.status == "not-default" && AppIcon.platform == "macos" ? @tr("macOS asks you to confirm the change.")
-                                                : DefaultEmailApp.status == "not-installed" ? @tr("Run the AppImage with --integrate, or add it with your AppImage manager.")
-                                                : @tr("Links fill in a new message for you to review; files are never attached from them.");
-                                            color: root.faint-text;
-                                            font-size: TypeScale.caption;
-                                            wrap: word-wrap;
-                                        }
-                                    }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    // The buttons share the width of the wider one.
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: make-default.visible && remove-registration.visible ? 8px : 0px;
-                                        make-default := Button {
-                                            visible: DefaultEmailApp.status == "not-default";
-                                            width: self.visible ? max(132px, self.content-width, remove-registration.visible ? remove-registration.content-width : 0px) : 0px;
-                                            height: self.visible ? LayoutMetrics.small-control-height : 0px;
-                                            text: @tr("Make default");
-                                            enabled: !DefaultEmailApp.busy;
-                                            clicked => { DefaultEmailApp.make-default(); }
-                                        }
-                                        remove-registration := Button {
-                                            visible: DefaultEmailApp.removable;
-                                            width: self.visible ? max(132px, self.content-width, make-default.visible ? make-default.content-width : 0px) : 0px;
-                                            height: self.visible ? LayoutMetrics.small-control-height : 0px;
-                                            text: @tr("Remove from Windows");
-                                            enabled: !DefaultEmailApp.busy;
-                                            clicked => { DefaultEmailApp.remove(); }
-                                        }
-                                    }
-                                }
-                            }
-
 
                             Rectangle {
                                 // Without notifications on this platform, their row and its separator go.
@@ -3073,7 +3163,7 @@ export component SettingsDialog inherits Rectangle {
                                         text: @tr("Add Gmail");
                                         icon: @image-url("../icons/brand/gmail.svg");
                                         enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available;
-                                        tooltip-text: root.google_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider.");
+                                        tooltip-text: root.google_oauth_available ? "" : root.google-keys-help ? @tr("Add app keys in Sign-in settings to enable this provider.") : @tr("For Gmail with an app password, use Add mail account.");
                                         foreground: root.body-text;
                                         muted: root.muted-text;
                                         surface: root.surface-raised;
@@ -3116,11 +3206,19 @@ export component SettingsDialog inherits Rectangle {
                                 if root.compact : VerticalBox {
                                     padding: 14px;
                                     spacing: 8px;
-                                    ProviderButton { text: @tr("Add Gmail"); icon: @image-url("../icons/brand/gmail.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available; tooltip-text: root.google_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("gmail"); } }
+                                    ProviderButton { text: @tr("Add Gmail"); icon: @image-url("../icons/brand/gmail.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.google_oauth_available; tooltip-text: root.google_oauth_available ? "" : root.google-keys-help ? @tr("Add app keys in Sign-in settings to enable this provider.") : @tr("For Gmail with an app password, use Add mail account."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("gmail"); } }
                                     ProviderButton { text: @tr("Add Outlook"); icon: @image-url("../icons/brand/outlook.svg"); enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving && root.microsoft_oauth_available; tooltip-text: root.microsoft_oauth_available ? "" : @tr("Add app keys in Sign-in settings to enable this provider."); foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.start_oauth("microsoft"); } }
                                     ProviderButton { text: @tr("Add mail account"); icon: @image-url("../icons/lucide/outline/mail.svg"); colorize-icon: true; enabled: !root.account_setup_in_progress && !root.oauth_in_progress && !root.oauth_settings_saving; foreground: root.body-text; muted: root.muted-text; surface: root.surface-raised; hover-surface: root.accent-soft; button-border: root.border-subtle; clicked => { root.open_new_mail_account(); } }
                                     if root.oauth_in_progress : Button { height: LayoutMetrics.touch-target; text: @tr("Cancel sign-in"); clicked => { root.cancel_oauth(); } }
                                 }
+                            }
+                            // Touch screens show no tooltips, so say where Gmail
+                            // goes when app keys can't enable it here.
+                            if !root.google_oauth_available && !root.google-keys-help : Text {
+                                text: @tr("For Gmail with an app password, use Add mail account.");
+                                color: root.muted-text;
+                                font-size: TypeScale.caption;
+                                wrap: word-wrap;
                             }
                             if root.oauth_in_progress && root.oauth_authorization_url != "" : OAuthBrowserHelp {
                                 launch-failed: root.oauth_browser_error;
@@ -3130,15 +3228,26 @@ export component SettingsDialog inherits Rectangle {
                             }
                             for account[account-index] in root.connected_accounts : drop-target := DropArea {
                                 private property <bool> signing-in: account.id == root.sign-in-account;
+                                private property <bool> adding-shared: account.id == root.add-shared-account;
                                 init => {
                                     self.sign-in-requested();
+                                    self.add-shared-requested();
                                     self.load-mail-settings();
                                 }
                                 changed signing-in => { self.sign-in-requested(); }
+                                changed adding-shared => { self.add-shared-requested(); }
                                 function sign-in-requested() {
                                     if self.signing-in {
                                         root.sign-in-account = -1;
                                         root.edit-account(account);
+                                    }
+                                }
+                                function add-shared-requested() {
+                                    if self.adding-shared {
+                                        root.add-shared-account = -1;
+                                        if account.opens_shared_mailboxes {
+                                            root.open-shared-mailbox(account);
+                                        }
                                     }
                                 }
                                 private property <bool> has-sent-copy: account.provider != "gmail" && account.mail_protocol == "imap" && !account.receive_only;
@@ -3151,6 +3260,9 @@ export component SettingsDialog inherits Rectangle {
                                 private property <bool> has-download: account.mail_protocol == "imap" || account.mail_protocol == "jmap" || account.mail_protocol == "gmail";
                                 // Which folders show (#253): Gmail's labels are its own.
                                 private property <bool> has-shown-folders: account.mail_protocol == "imap" || account.mail_protocol == "jmap" || account.mail_protocol == "pop3";
+                                // Work and school Outlook accounts add the shared mailboxes
+                                // they have Full Access to.
+                                private property <bool> has-shared-mailboxes: account.opens_shared_mailboxes;
                                 // Gmail's servers keep the standard wait.
                                 private property <bool> has-timeout: account.mail_protocol == "imap" || account.mail_protocol == "pop3" || account.mail_protocol == "jmap";
                                 private property <bool> unencrypted: account.incoming_security == "none" || (!account.receive_only && account.smtp_security == "none");
@@ -3214,6 +3326,7 @@ export component SettingsDialog inherits Rectangle {
                                         ? server-copies-note.y + server-copies-note.height
                                         : self.timeout-end;
                                 private property <length> shown-end: self.has-shown-folders ? shown-row.y + shown-row.height - self.plain-end : self.kind-end;
+                                private property <length> shared-end: self.has-shared-mailboxes ? shared-row.y + shared-row.height - self.plain-end : self.shown-end;
                                 private property <length> contacts-end: contacts-row.y + contacts-row.height - self.plain-end;
                                 // Where the tabs end, and the settings of the chosen one.
                                 private property <length> tabs-end: account-tabs.y + account-tabs.height;
@@ -3304,7 +3417,9 @@ export component SettingsDialog inherits Rectangle {
                                             spacing: 2px;
                                             account-name := Text { height: max(19px, self.preferred-height); text: account.name; color: root.heading; font-size: TypeScale.body-large; font-weight: 700; overflow: elide; }
                                             account-email := Text { height: max(16px, self.preferred-height); text: account.email; color: root.secondary-text; font-size: TypeScale.caption; overflow: elide; }
-                                            account-state := Text { height: max(16px, self.preferred-height); text: account.status == "offline" ? @tr("Couldn't check mail · Retrying automatically") : account.status == "throttled" ? (account.resume_at == "" ? AccountStatusText.problem(AccountProblem.waiting) : @tr("two parts of a status line" => "{0} · {1}", AccountStatusText.problem(AccountProblem.waiting), AccountStatusText.checks-again(account.resume_day, account.resume_at))) : account.status == "needs_reauth" ? @tr("Sign-in required") : account.status == "syncing" ? @tr("Checking for new mail…") : account.status == "idle" ? (account.mail_protocol == "gmail" ? @tr("Connected · Gmail") : account.mail_protocol == "jmap" ? @tr("Connected · JMAP") : account.mail_protocol == "pop3" ? (account.receive_only ? (drop-target.unencrypted ? @tr("Connected without encryption · POP3") : @tr("Connected · POP3")) : drop-target.unencrypted ? @tr("Connected without encryption · POP3 + SMTP") : @tr("Connected · POP3 + SMTP")) : account.receive_only ? (drop-target.unencrypted ? @tr("Connected without encryption · IMAP") : @tr("Connected · IMAP")) : drop-target.unencrypted ? @tr("Connected without encryption · IMAP + SMTP") : @tr("Connected · IMAP + SMTP")) : @tr("Account status: {}", account.status); color: account.status == "needs_reauth" ? #c0392b : account.status == "idle" && drop-target.unencrypted ? AppTheme.destructive : root.faint-text; font-size: TypeScale.caption; overflow: elide; }
+                                            account-state := Text { height: max(16px, self.preferred-height); text: account.status == "offline" ? @tr("Couldn't check mail · Retrying automatically") : account.status == "throttled" ? (account.resume_at == "" ? AccountStatusText.problem(AccountProblem.waiting) : @tr("two parts of a status line" => "{0} · {1}", AccountStatusText.problem(AccountProblem.waiting), AccountStatusText.checks-again(account.resume_day, account.resume_at))) : account.status == "needs_reauth" ? @tr("Sign-in required") : account.status == "syncing" ? @tr("Checking for new mail…") : account.status == "idle" ? (account.opened_with != "" ? @tr("Connected · Shared mailbox") : account.mail_protocol == "gmail" ? @tr("Connected · Gmail") : account.mail_protocol == "jmap" ? @tr("Connected · JMAP") : account.mail_protocol == "pop3" ? (account.receive_only ? (drop-target.unencrypted ? @tr("Connected without encryption · POP3") : @tr("Connected · POP3")) : drop-target.unencrypted ? @tr("Connected without encryption · POP3 + SMTP") : @tr("Connected · POP3 + SMTP")) : account.receive_only ? (drop-target.unencrypted ? @tr("Connected without encryption · IMAP") : @tr("Connected · IMAP")) : drop-target.unencrypted ? @tr("Connected without encryption · IMAP + SMTP") : @tr("Connected · IMAP + SMTP")) : @tr("Account status: {}", account.status); color: account.status == "needs_reauth" ? #c0392b : account.status == "idle" && drop-target.unencrypted ? AppTheme.destructive : root.faint-text; font-size: TypeScale.caption; overflow: elide; }
+                                            // A shared mailbox names the account whose sign-in opens it.
+                                            if account.opened_with != "" : Text { height: max(16px, self.preferred-height); text: @tr("Opened with {}", account.opened_with); color: root.faint-text; font-size: TypeScale.caption; overflow: elide; }
                                             if account.checked_at != "" : Text { height: max(16px, self.preferred-height); text: AccountStatusText.last-checked(account.checked_day, account.checked_at); color: root.faint-text; font-size: TypeScale.caption; overflow: elide; }
                                         }
                                         // Same-sized ghost buttons, the opening one last. On a phone
@@ -3331,6 +3446,7 @@ export component SettingsDialog inherits Rectangle {
                                                 ghost: true;
                                                 hover-background: AppTheme.muted-control-bg;
                                                 tooltip-text: drop-target.expanded ? @tr("Hide account settings") : @tr("Show account settings");
+                                                accessible-expandable: true;
                                                 accessible-expanded: drop-target.expanded;
                                                 clicked => { drop-target.toggle(); }
                                             }
@@ -3654,6 +3770,42 @@ export component SettingsDialog inherits Rectangle {
                                                     clicked => { root.open-folders(account, account-index); }
                                                 }
                                             }
+                                            // Microsoft 365 shared mailboxes, which open with this
+                                            // account's sign-in.
+                                            shared-row := Rectangle {
+                                                visible: drop-target.has-shared-mailboxes;
+                                                x: drop-target.content-x;
+                                                y: drop-target.shown-end + drop-target.gap - drop-target.plain-lead;
+                                                width: parent.width - self.x - 16px;
+                                                height: 12px + shared-label.height + shared-description.height;
+                                                shared-label := Text {
+                                                    x: 0px; y: drop-target.plain-top;
+                                                    width: parent.width - shared-button.width - 16px; height: max(20px, self.preferred-height);
+                                                    text: @tr("Shared mailboxes");
+                                                    color: root.body-text;
+                                                    font-size: TypeScale.body;
+                                                    font-weight: 600;
+                                                    vertical-alignment: center;
+                                                }
+                                                shared-description := Text {
+                                                    x: 0px; y: shared-label.y + shared-label.height + 1px;
+                                                    width: shared-label.width; height: max(18px, self.preferred-height);
+                                                    text: @tr("Mailboxes your organization shares with you, such as a team's");
+                                                    color: root.faint-text;
+                                                    font-size: TypeScale.caption;
+                                                    wrap: word-wrap;
+                                                    vertical-alignment: center;
+                                                }
+                                                shared-button := Button {
+                                                    x: parent.width - self.width;
+                                                    y: drop-target.plain-control-y;
+                                                    width: 136px;
+                                                    height: LayoutMetrics.medium-control-height;
+                                                    text: @tr("Add…");
+                                                    accessible-label: @tr("Add a shared mailbox");
+                                                    clicked => { root.open-shared-mailbox(account); }
+                                                }
+                                            }
                                             // Contacts from the account's CardDAV server, or a Gmail
                                             // account's Google Contacts (#423).
                                             contacts-row := Rectangle {
@@ -3677,7 +3829,7 @@ export component SettingsDialog inherits Rectangle {
                                                 property <length> texts-end: contacts-description.y + contacts-description.height;
                                                 property <length> error-end: self.shows-error ? contacts-error.y + contacts-error.height : self.texts-end;
                                                 x: drop-target.content-x;
-                                                y: drop-target.shown-end + drop-target.gap - drop-target.plain-lead;
+                                                y: drop-target.shared-end + drop-target.gap - drop-target.plain-lead;
                                                 width: parent.width - self.x - 16px;
                                                 height: (root.compact ? contacts-actions.y + contacts-actions.height : self.error-end) + drop-target.plain-end;
                                                 contacts-label := Text {
@@ -3845,7 +3997,7 @@ export component SettingsDialog inherits Rectangle {
                             }
                             Rectangle {
                                 height: root.custom_oauth_open ? oauth-fields.y + oauth-fields.height + 8px : oauth-card.content-y + 60px;
-                                oauth-card := SettingsCard { title: @tr("OAuth app credentials"); description: root.phone-app ? (root.custom_oauth_configured ? @tr("Your own app keys are set up on this device.") : @tr("Advanced: use your own Gmail or Microsoft app registration on this device.")) : root.custom_oauth_configured ? @tr("Custom desktop app credentials are configured.") : @tr("Advanced: use your own Gmail or Microsoft desktop app registration."); surface: root.surface; card-border-color: root.border-subtle; heading: root.heading; secondary-text: root.faint-text; }
+                                oauth-card := SettingsCard { title: @tr("OAuth app credentials"); description: root.phone-app ? (root.custom_oauth_configured ? @tr("Your own app keys are set up on this device.") : root.google-keys-help ? @tr("Advanced: use your own Gmail or Microsoft app registration on this device.") : @tr("Advanced: use your own Microsoft app registration.")) : root.custom_oauth_configured ? @tr("Custom desktop app credentials are configured.") : @tr("Advanced: use your own Gmail or Microsoft desktop app registration."); surface: root.surface; card-border-color: root.border-subtle; heading: root.heading; secondary-text: root.faint-text; }
                                 Button { x: parent.width - self.width - 20px; y: oauth-card.content-y + 12px; width: max(110px, self.content-width); height: LayoutMetrics.small-control-height; enabled: !root.oauth_settings_saving; text: root.custom_oauth_open ? @tr("Hide") : @tr("Configure"); clicked => { root.configure-app-keys(); } }
                                 oauth-fields := VerticalBox {
                                     x: 20px; y: oauth-card.content-y + 58px; width: parent.width - 40px; height: self.preferred-height; spacing: 8px;
@@ -5084,22 +5236,25 @@ export component SettingsDialog inherits Rectangle {
                                 height: self.preferred-height;
                                 padding-right: 4px;
                                 spacing: 10px;
+                                // An edit keeps the account's address: edits
+                                // find the account by it, so another address
+                                // would add another account.
                                 if !root.compact : HorizontalBox {
                                     padding: 0px;
                                     height: 57px;
                                     spacing: 10px;
-                                    FormField { enabled: !root.account_setup_in_progress; horizontal-stretch: 1; label: @tr("Email address"); value <=> root.account_email; placeholder: @tr("name@example.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
+                                    FormField { enabled: !root.account_setup_in_progress && !root.account_editing; horizontal-stretch: 1; label: @tr("Email address"); value <=> root.account_email; placeholder: @tr("name@example.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
                                     FormField { enabled: !root.account_setup_in_progress; horizontal-stretch: 1; label: @tr("Username"); value <=> root.account_username; placeholder: @tr("Usually your email address"); label-color: root.secondary-text; }
                                 }
                                 if root.compact : VerticalBox {
                                     padding: 0px;
                                     height: 124px;
                                     spacing: 10px;
-                                    FormField { enabled: !root.account_setup_in_progress; height: 57px; label: @tr("Email address"); value <=> root.account_email; placeholder: @tr("name@example.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
+                                    FormField { enabled: !root.account_setup_in_progress && !root.account_editing; height: 57px; label: @tr("Email address"); value <=> root.account_email; placeholder: @tr("name@example.com"); label-color: root.secondary-text; edited(value) => { root.suggest-servers(value); } }
                                     FormField { enabled: !root.account_setup_in_progress; height: 57px; label: @tr("Username"); value <=> root.account_username; placeholder: @tr("Usually your email address"); label-color: root.secondary-text; }
                                 }
                                 if !root.account_editing && AccountDiscovery.state != "" : AccountDiscoveryNotice { enabled: !root.account_setup_in_progress; text-color: root.secondary-text; }
-                                FormField { enabled: !root.account_setup_in_progress; height: 57px; label: root.account_protocol == "jmap" ? @tr("Password, app password, or API token") : @tr("Password or app password"); value <=> root.account_password; placeholder: @tr("Stored securely in your system keyring"); input-type: password; label-color: root.secondary-text; }
+                                FormField { enabled: !root.account_setup_in_progress; height: 57px; label: root.account_protocol == "jmap" ? @tr("Password, app password, or API token") : @tr("Password or app password"); value <=> root.account_password; placeholder: root.keeps_account_password ? @tr("Leave blank to keep the current one") : @tr("Stored securely in your system keyring"); input-type: password; label-color: root.secondary-text; }
                                 // POP3 mail exists only on this device, so an account
                                 // never switches to or from POP3.
                                 if !(root.account_editing && root.account_protocol == "pop3") : HorizontalBox {
@@ -5464,6 +5619,25 @@ export component SettingsDialog inherits Rectangle {
             }
         }
 
+        if SharedMailboxes.account-id >= 0 : Rectangle {
+            width: parent.width;
+            height: parent.height;
+            background: AppTheme.scrim;
+            z: 950;
+            accessible-role: groupbox;
+            accessible-label: @tr("Add a shared mailbox");
+
+            TouchArea { clicked => { root.close-shared-mailbox(); } }
+            SharedMailboxDialog {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(480px, parent.width - 24px);
+                height: min(self.content-height, parent.height - 24px);
+                compact: root.compact;
+                close => { root.close-shared-mailbox(); }
+            }
+        }
+
         ConfirmationDialog {
             width: parent.width;
             height: parent.height;
@@ -5537,7 +5711,9 @@ export component SettingsDialog inherits Rectangle {
             open <=> root.delete_account_confirmation;
             title: @tr("Remove account?");
             subject: root.delete_account_name;
-            description: @tr("Remove this account and its downloaded mail from this device.");
+            description: root.delete_account_shared_mailboxes > 0
+                ? @tr("Remove this account and its downloaded mail from this device, with the shared mailbox it opens." | "Remove this account and its downloaded mail from this device, with the {n} shared mailboxes it opens." % root.delete_account_shared_mailboxes)
+                : @tr("Remove this account and its downloaded mail from this device.");
             detail: root.delete_account_device_mail
                 ? @tr("This account's mail is stored only on this device. Export it first to keep a copy.")
                 : @tr("Messages on the mail server will not be deleted.");
@@ -5705,7 +5881,8 @@ export component SettingsDialog inherits Rectangle {
             provider: root.keys-for-provider == "microsoft" ? "microsoft" : "google";
             reason: root.keys-for-account < 0 ? ""
                 : root.keys-for-provider == "microsoft" ? @tr("Outlook needs your app key to sign in on this device. Save it to sign in.")
-                : @tr("Gmail needs your app keys to sign in on this device. Save them to sign in.");
+                : root.google-keys-help ? @tr("Gmail needs your app keys to sign in on this device. Save them to sign in.")
+                : @tr("Gmail can’t sign in with Google in this copy of the app. To use this account here, remove it and add it again with a Google app password.");
             saving: root.oauth_settings_saving;
             save-error <=> root.oauth-settings-error;
             google-available: root.google_oauth_available;
